@@ -1,0 +1,25 @@
+[gd_scene format=3 uid="uid://5y3kvv8uodss"]
+
+[ext_resource type="Script" uid="uid://doocr1cl11ofl" path="res://scripts/core/fighter.gd" id="1_38ety"]
+[ext_resource type="Script" uid="uid://7kh2rhlqns1o" path="res://scripts/stickman_visual.gd" id="2_rsphg"]
+[ext_resource type="Script" uid="uid://umofa4rxjh22" path="res://scripts/core/player_input.gd" id="3_tlqsq"]
+[ext_resource type="Script" path="res://scripts/ui/status_indicator.gd" id="4_status"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_eelhu"]
+size = Vector2(28, 70)
+
+[node name="Fighter" type="CharacterBody2D" unique_id=1304553380]
+script = ExtResource("1_38ety")
+
+[node name="Collision" type="CollisionShape2D" parent="." unique_id=1002029497]
+position = Vector2(0, -35)
+shape = SubResource("RectangleShape2D_eelhu")
+
+[node name="Visual" type="Node2D" parent="." unique_id=1721763890]
+script = ExtResource("2_rsphg")
+
+[node name="PlayerInput" type="Node" parent="." unique_id=333139969]
+script = ExtResource("3_tlqsq")
+
+[node name="StatusIcon" type="Node2D" parent="." unique_id=333139970]
+script = ExtResource("4_status")

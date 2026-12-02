@@ -1,0 +1,11 @@
+# Godot generated data
+.godot/
+.godot-appdata/
+.godot-local/
+
+# Editor and OS noise
+.vscode/
+.idea/
+*.log
+Thumbs.db
+.DS_Store

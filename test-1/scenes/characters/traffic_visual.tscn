@@ -1,0 +1,33 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/traffic_visual.gd" id="1_tv"]
+[ext_resource type="SpriteFrames" path="res://resources/characters/traffic_frames.tres" id="2_frames"]
+[ext_resource type="Texture2D" path="res://assets/characters/traffic/weapons/traffic_light.png" id="3_light"]
+
+[node name="TrafficVisual" type="Node2D"]
+script = ExtResource("1_tv")
+
+[node name="Rig" type="Node2D" parent="."]
+
+[node name="Body" type="AnimatedSprite2D" parent="Rig"]
+position = Vector2(0, -76.8)
+scale = Vector2(1.6, 1.6)
+texture_filter = 1
+sprite_frames = ExtResource("2_frames")
+animation = &"idle"
+autoplay = "idle"
+
+[node name="BackLightPivot" type="Node2D" parent="Rig"]
+z_index = -1
+
+[node name="BackLight" type="Sprite2D" parent="Rig/BackLightPivot"]
+texture = ExtResource("3_light")
+centered = false
+offset = Vector2(-8, -61)
+
+[node name="HandLightPivot" type="Node2D" parent="Rig"]
+
+[node name="HandLight" type="Sprite2D" parent="Rig/HandLightPivot"]
+texture = ExtResource("3_light")
+centered = false
+offset = Vector2(-8, -61)

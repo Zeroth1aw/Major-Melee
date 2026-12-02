@@ -1,0 +1,116 @@
+[gd_resource type="SpriteFrames" format=3 uid="uid://psy2p73gwaln"]
+
+[ext_resource type="Texture2D" uid="uid://cqi4kwxux1fea" path="res://assets/characters/management/attack/management_attack_windup.png" id="1_sclnv"]
+[ext_resource type="Texture2D" uid="uid://cpc1v1b0au6jl" path="res://assets/characters/management/attack/management_attack_lash.png" id="2_yl7jv"]
+[ext_resource type="Texture2D" uid="uid://b6a3ea43f50bn" path="res://assets/characters/management/attack/management_attack_follow.png" id="3_k6r1k"]
+[ext_resource type="Texture2D" uid="uid://b2a6wn22lwkyy" path="res://assets/characters/management/block/management_block_1.png" id="4_hodtm"]
+[ext_resource type="Texture2D" uid="uid://boho61std0rtw" path="res://assets/characters/management/fall/management_fall_1.png" id="5_fb2kr"]
+[ext_resource type="Texture2D" uid="uid://cxa6ociscmtye" path="res://assets/characters/management/idle/management_idle_1.png" id="6_a256e"]
+[ext_resource type="Texture2D" uid="uid://bwemicywq6d2v" path="res://assets/characters/management/idle/management_idle_2.png" id="7_kwl77"]
+[ext_resource type="Texture2D" uid="uid://dmeb1n1fx4q84" path="res://assets/characters/management/idle/management_idle_3.png" id="8_mrykq"]
+[ext_resource type="Texture2D" uid="uid://r1pia8dne7p8" path="res://assets/characters/management/idle/management_idle_4.png" id="9_5tbja"]
+[ext_resource type="Texture2D" uid="uid://xihb0o7t06f1" path="res://assets/characters/management/idle/management_idle_5.png" id="10_53jip"]
+[ext_resource type="Texture2D" uid="uid://01bwq7bd01wf" path="res://assets/characters/management/idle/management_idle_6.png" id="11_1ekip"]
+[ext_resource type="Texture2D" uid="uid://uffu5roe20jx" path="res://assets/characters/management/idle/management_idle_7.png" id="12_1b4b5"]
+[ext_resource type="Texture2D" uid="uid://ct4clq8ado3ji" path="res://assets/characters/management/idle/management_idle_8.png" id="13_rurf3"]
+[ext_resource type="Texture2D" uid="uid://bida2u05vft6r" path="res://assets/characters/management/jump/management_jump_1.png" id="14_ooaqd"]
+[ext_resource type="Texture2D" uid="uid://hdho7sn43qjr" path="res://assets/characters/management/run/management_run_1.png" id="15_1bwc7"]
+[ext_resource type="Texture2D" uid="uid://cm648eqejvpe3" path="res://assets/characters/management/run/management_run_2.png" id="16_bccub"]
+[ext_resource type="Texture2D" uid="uid://pjobdivl08m2" path="res://assets/characters/management/run/management_run_3.png" id="17_x7rf2"]
+[ext_resource type="Texture2D" uid="uid://bkr2maqawyltk" path="res://assets/characters/management/run/management_run_4.png" id="18_04pa7"]
+[ext_resource type="Texture2D" uid="uid://desar2orx0p1n" path="res://assets/characters/management/skill/management_cast.png" id="19_dc50a"]
+
+[resource]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("1_sclnv")
+}, {
+"duration": 1.0,
+"texture": ExtResource("2_yl7jv")
+}, {
+"duration": 1.0,
+"texture": ExtResource("3_k6r1k")
+}],
+"loop": 0,
+"name": &"attack",
+"speed": 10.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("4_hodtm")
+}],
+"loop": 1,
+"name": &"block",
+"speed": 1.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("5_fb2kr")
+}],
+"loop": 1,
+"name": &"fall",
+"speed": 1.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("6_a256e")
+}, {
+"duration": 1.0,
+"texture": ExtResource("7_kwl77")
+}, {
+"duration": 1.0,
+"texture": ExtResource("8_mrykq")
+}, {
+"duration": 1.0,
+"texture": ExtResource("9_5tbja")
+}, {
+"duration": 1.0,
+"texture": ExtResource("10_53jip")
+}, {
+"duration": 1.0,
+"texture": ExtResource("11_1ekip")
+}, {
+"duration": 1.0,
+"texture": ExtResource("12_1b4b5")
+}, {
+"duration": 1.0,
+"texture": ExtResource("13_rurf3")
+}],
+"loop": 1,
+"name": &"idle",
+"speed": 10.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("14_ooaqd")
+}],
+"loop": 1,
+"name": &"jump",
+"speed": 1.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("15_1bwc7")
+}, {
+"duration": 1.0,
+"texture": ExtResource("16_bccub")
+}, {
+"duration": 1.0,
+"texture": ExtResource("17_x7rf2")
+}, {
+"duration": 1.0,
+"texture": ExtResource("18_04pa7")
+}],
+"loop": 1,
+"name": &"run",
+"speed": 10.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("19_dc50a")
+}],
+"loop": 1,
+"name": &"skill",
+"speed": 1.0
+}]

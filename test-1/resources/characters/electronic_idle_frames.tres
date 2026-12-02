@@ -1,0 +1,34 @@
+[gd_resource type="SpriteFrames" format=3 uid="uid://bqssb11kglrja"]
+
+[ext_resource type="Texture2D" uid="uid://c45uevb1kvjva" path="res://assets/characters/electronic/idle/dz_idle0_1.png" id="1_r1uhr"]
+[ext_resource type="Texture2D" uid="uid://b7kh610c02e47" path="res://assets/characters/electronic/idle/dz_idle0_2.png" id="2_sagyn"]
+[ext_resource type="Texture2D" uid="uid://nuilolwfada4" path="res://assets/characters/electronic/idle/dz_idle0_3.png" id="3_kkp4y"]
+[ext_resource type="Texture2D" uid="uid://c346u1ic7nu36" path="res://assets/characters/electronic/idle/dz_idle0_4.png" id="4_8unmq"]
+[ext_resource type="Texture2D" uid="uid://gkei6x6lhqpf" path="res://assets/characters/electronic/idle/dz_idle0_5.png" id="5_udolr"]
+[ext_resource type="Texture2D" uid="uid://bjkjfavpds067" path="res://assets/characters/electronic/idle/dz_idle0_6.png" id="6_b1j3w"]
+
+[resource]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("1_r1uhr")
+}, {
+"duration": 1.0,
+"texture": ExtResource("2_sagyn")
+}, {
+"duration": 1.0,
+"texture": ExtResource("3_kkp4y")
+}, {
+"duration": 1.0,
+"texture": ExtResource("4_8unmq")
+}, {
+"duration": 1.0,
+"texture": ExtResource("5_udolr")
+}, {
+"duration": 1.0,
+"texture": ExtResource("6_b1j3w")
+}],
+"loop": 1,
+"name": &"idle",
+"speed": 8.0
+}]

@@ -1,0 +1,34 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/civil_visual.gd" id="1_cv"]
+[ext_resource type="SpriteFrames" path="res://resources/characters/civil_frames.tres" id="2_frames"]
+[ext_resource type="Texture2D" path="res://assets/characters/civil/weapons/civil_hammer.png" id="3_hammer"]
+[ext_resource type="Script" path="res://scripts/civil_fx.gd" id="4_fx"]
+
+[node name="CivilVisual" type="Node2D"]
+script = ExtResource("1_cv")
+
+[node name="Rig" type="Node2D" parent="."]
+
+[node name="Body" type="AnimatedSprite2D" parent="Rig"]
+position = Vector2(0, -76.8)
+scale = Vector2(1.6, 1.6)
+texture_filter = 1
+sprite_frames = ExtResource("2_frames")
+animation = &"idle"
+autoplay = "idle"
+
+[node name="HammerPivot" type="Node2D" parent="Rig"]
+visible = false
+position = Vector2(10, -50)
+
+[node name="Hammer" type="Sprite2D" parent="Rig/HammerPivot"]
+scale = Vector2(1.05, 1.05)
+texture_filter = 1
+texture = ExtResource("3_hammer")
+centered = false
+offset = Vector2(-10, -13)
+
+[node name="FX" type="Node2D" parent="."]
+z_index = 1
+script = ExtResource("4_fx")
