@@ -15,6 +15,8 @@ var _join_button: Button
 var _start_button: Button
 var _ip_edit: LineEdit
 var _port_spin: SpinBox
+var _host_ip_label: Label
+var _join_started_ms := 0   # 发起加入的时刻（0=未在连接），用于超时判断
 
 
 func _ready() -> void:
@@ -64,6 +66,14 @@ func _build() -> void:
 	_status_label.add_theme_color_override("font_color", UIStyle.MUTED_COLOR)
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(_status_label)
+
+	# 本机 IP（房主用它告诉房客该填哪个 IP）
+	_host_ip_label = Label.new()
+	_host_ip_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_host_ip_label.add_theme_font_size_override("font_size", 13)
+	_host_ip_label.add_theme_color_override("font_color", UIStyle.GOLD)
+	_host_ip_label.text = "本机 IP：" + _format_local_ips()
+	box.add_child(_host_ip_label)
 
 	# --- 选人 ---
 	_pick_label = Label.new()
@@ -144,7 +154,7 @@ func _on_host_pressed() -> void:
 	if NetworkManager.is_online():
 		return
 	if NetworkManager.host(int(_port_spin.value)):
-		_status_label.text = "已创建主机，端口 %d，等待对方加入。" % NetworkManager.port
+		_status_label.text = "已创建主机，端口 %d。\n告诉对方你的 IP：%s" % [NetworkManager.port, _format_local_ips()]
 		_refresh()
 
 
@@ -156,6 +166,7 @@ func _on_join_pressed() -> void:
 		_status_label.text = "请输入主机 IP"
 		return
 	NetworkManager.join(ip, int(_port_spin.value))
+	_join_started_ms = Time.get_ticks_msec()
 	_status_label.text = "正在连接 %s:%d ..." % [ip, int(_port_spin.value)]
 	_refresh()
 
@@ -212,6 +223,7 @@ func _on_host_started(_port: int) -> void:
 
 
 func _on_join_succeeded() -> void:
+	_join_started_ms = 0
 	_status_label.text = "已连接，等待房主开始。"
 	if _selected != &"":
 		_net_character.rpc_id(1, String(_selected))
@@ -219,6 +231,7 @@ func _on_join_succeeded() -> void:
 
 
 func _on_join_failed(reason: String) -> void:
+	_join_started_ms = 0
 	_status_label.text = reason
 	_refresh()
 
@@ -273,3 +286,23 @@ func _unhandled_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if key != null and key.pressed and not key.echo and key.keycode == KEY_ESCAPE:
 		_on_back_pressed()
+
+
+## 连接超时检测：加入后 8 秒仍未连上则提示并复位。
+func _process(_delta: float) -> void:
+	if _join_started_ms > 0 and not NetworkManager.is_online():
+		if Time.get_ticks_msec() - _join_started_ms > 8000:
+			_join_started_ms = 0
+			_status_label.text = "连接超时。请检查对方 IP、端口，以及防火墙是否放行 UDP %d。" % int(_port_spin.value)
+			NetworkManager.disconnect_peer()
+
+
+## 本机 IPv4 地址列表（房主告诉房客用哪个 IP）。
+func _format_local_ips() -> String:
+	var ips := PackedStringArray()
+	for addr in IP.get_local_addresses():
+		if addr.contains(".") and not addr.contains(":") and not addr.begins_with("127."):
+			ips.append(addr)
+	if ips.is_empty():
+		return "（未检测到）"
+	return "、".join(ips)
