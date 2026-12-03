@@ -1,11 +1,11 @@
-# Godot generated data
-.godot/
-.godot-appdata/
-.godot-local/
+# Ignore everything by default.
+*
 
-# Editor and OS noise
-.vscode/
-.idea/
-*.log
-Thumbs.db
-.DS_Store
+# Repository policy and documentation.
+!.gitignore
+!AGENTS.md
+!README.md
+
+# Playable Godot project.
+!major_melee/
+!major_melee/**
