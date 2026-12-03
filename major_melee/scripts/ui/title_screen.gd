@@ -71,6 +71,15 @@ func _build() -> void:
 	UIStyle.style_action_button(start_button, UIStyle.GOLD, 24, 58.0)
 	column.add_child(start_button)
 
+	var lan_button := Button.new()
+	lan_button.text = "局域网对战"
+	lan_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	lan_button.custom_minimum_size = Vector2(300.0, 44.0)
+	lan_button.focus_mode = Control.FOCUS_NONE
+	lan_button.pressed.connect(_on_lan_pressed)
+	UIStyle.style_ghost_button(lan_button, 18)
+	column.add_child(lan_button)
+
 	var exit_button := Button.new()
 	exit_button.text = "退出游戏"
 	exit_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -96,6 +105,10 @@ func _build() -> void:
 
 func _on_start_pressed() -> void:
 	get_tree().change_scene_to_file("res://scenes/character_select.tscn")
+
+
+func _on_lan_pressed() -> void:
+	get_tree().change_scene_to_file("res://scenes/lobby.tscn")
 
 
 func _on_exit_pressed() -> void:

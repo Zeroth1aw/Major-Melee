@@ -22,6 +22,8 @@ var _result_layer: CanvasLayer
 var _result_title: Label
 var _result_sub: Label
 
+@onready var sync: Node = $MatchSync
+
 
 func _ready() -> void:
 	get_tree().paused = false
@@ -30,6 +32,7 @@ func _ready() -> void:
 	for fighter in _fighters:
 		fighter.died.connect(_on_fighter_died)
 	_build_result_panel()
+	sync.setup.call_deferred(_fighters)
 
 
 func _collect_fighters() -> void:
