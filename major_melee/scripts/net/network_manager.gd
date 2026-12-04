@@ -18,15 +18,12 @@ const DEFAULT_PORT := 7777
 const MAX_CLIENTS := 1
 
 var port := DEFAULT_PORT
-var max_clients := MAX_CLIENTS
-var auto_start_delay := 0.6
 var auto_start := false
 var is_game_started := false
 var last_error := ""
 
 
 func _ready() -> void:
-	_apply_config()
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	multiplayer.connected_to_server.connect(_on_connected_to_server)
@@ -39,24 +36,22 @@ func _start_from_args() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.has("--server"):
 		auto_start = args.has("--auto-start")
-		var server_port := int(_arg_value(args, "--port", str(port)))
+		var server_port := int(_arg_value(args, "--port", str(DEFAULT_PORT)))
 		if host(server_port):
 			print("[NET] HOST_READY port=%d" % server_port)
 		return
 	if args.has("--client"):
 		var address := _arg_value(args, "--host", "127.0.0.1")
-		var client_port := int(_arg_value(args, "--port", str(port)))
+		var client_port := int(_arg_value(args, "--port", str(DEFAULT_PORT)))
 		if join(address, client_port):
 			print("[NET] CLIENT_CONNECTING %s:%d" % [address, client_port])
 		return
 
 
-func host(port_number: int = -1) -> bool:
+func host(port_number: int = DEFAULT_PORT) -> bool:
 	_reset_peer()
-	if port_number < 0:
-		port_number = port
 	var peer := ENetMultiplayerPeer.new()
-	var err := peer.create_server(port_number, max_clients)
+	var err := peer.create_server(port_number, MAX_CLIENTS)
 	if err != OK:
 		last_error = "Cannot host on port %d (error %d)." % [port_number, err]
 		join_failed.emit(last_error)
@@ -69,10 +64,8 @@ func host(port_number: int = -1) -> bool:
 	return true
 
 
-func join(address: String, port_number: int = -1) -> bool:
+func join(address: String, port_number: int = DEFAULT_PORT) -> bool:
 	_reset_peer()
-	if port_number < 0:
-		port_number = port
 	var peer := ENetMultiplayerPeer.new()
 	var err := peer.create_client(address, port_number)
 	if err != OK:
@@ -163,18 +156,9 @@ func _on_server_disconnected() -> void:
 
 
 func _auto_start() -> void:
-	await get_tree().create_timer(auto_start_delay).timeout
+	await get_tree().create_timer(0.6).timeout
 	if is_server() and not is_game_started and get_player_ids().size() >= 2:
 		start_game()
-
-
-func _apply_config() -> void:
-	var config = get_node_or_null("/root/LanConfig")
-	if config != null:
-		port = config.get_int("network", "default_port", DEFAULT_PORT)
-		max_clients = config.get_int("network", "max_clients", MAX_CLIENTS)
-		auto_start_delay = config.get_number("network", "auto_start_delay_sec", auto_start_delay)
-	print("[NET] CONFIG port=%d max_clients=%d" % [port, max_clients])
 
 
 func _reset_peer() -> void:
