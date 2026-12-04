@@ -21,6 +21,9 @@ var _winner: Fighter = null
 var _result_layer: CanvasLayer
 var _result_title: Label
 var _result_sub: Label
+var _restart_button: Button
+var _title_button: Button
+var _wait_hint: Label
 
 @onready var sync: MatchSync = $MatchSync
 
@@ -137,6 +140,7 @@ func _build_result_panel() -> void:
 	restart.pressed.connect(_on_restart_pressed)
 	UIStyle.style_action_button(restart, UIStyle.GOLD, 22, 54.0)
 	column.add_child(restart)
+	_restart_button = restart
 
 	var title_button := Button.new()
 	title_button.text = "返回标题界面"
@@ -145,6 +149,15 @@ func _build_result_panel() -> void:
 	title_button.pressed.connect(_on_return_to_title_pressed)
 	UIStyle.style_ghost_button(title_button, 19)
 	column.add_child(title_button)
+	_title_button = title_button
+
+	_wait_hint = Label.new()
+	_wait_hint.text = "等待房主操作…"
+	_wait_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_wait_hint.add_theme_font_size_override("font_size", 15)
+	_wait_hint.add_theme_color_override("font_color", UIStyle.MUTED_COLOR)
+	_wait_hint.visible = false
+	column.add_child(_wait_hint)
 
 
 func _show_result() -> void:
@@ -171,13 +184,19 @@ func _show_result() -> void:
 		p2_name = p2.data.display_name
 	_result_sub.text = "%s　VS　%s" % [p1_name, p2_name]
 
+	# 联机模式：只有房主能操作结算按钮，房客看到「等待房主操作」
+	var host_controls: bool = not (sync != null and sync.is_networked()) or sync.is_server()
+	_restart_button.disabled = not host_controls
+	_title_button.disabled = not host_controls
+	_wait_hint.visible = not host_controls
+
 	_result_layer.visible = true
 	get_tree().paused = true
 
 
 func _on_restart_pressed() -> void:
 	if sync != null and sync.is_networked():
-		sync.request_restart()  # 联机：同步重启，两端一起重载对战场景
+		sync.request_restart()  # 房主广播重启，两端一起重载对战场景
 		return
 	get_tree().paused = false
 	# 重载对战场景：双方专业从 GameState 重新读取，同时清掉场景里的投掷物/塔吊等残留
@@ -186,7 +205,8 @@ func _on_restart_pressed() -> void:
 
 func _on_return_to_title_pressed() -> void:
 	if sync != null and sync.is_networked():
-		NetworkManager.disconnect_peer()
+		sync.request_return_to_title()  # 房主广播回标题，两端一起断开并回标题
+		return
 	get_tree().paused = false
 	GameState.reset()
 	get_tree().change_scene_to_file("res://scenes/title.tscn")

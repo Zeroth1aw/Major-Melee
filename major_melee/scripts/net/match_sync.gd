@@ -3,6 +3,8 @@ extends Node
 ## 联机对局同步器：服务器广播快照（角色状态 + 实体列表），客户端应用快照并复制实体为远程视图。
 ## 作为 main.tscn 的子节点存在，集中所有联机同步逻辑；main.gd 只需调用 setup()。
 
+const GameState = preload("res://scripts/core/game_state.gd")
+
 # 联机实体：类型名 → 脚本（服务器生成实体后，客户端用它实例化「远程视图」）
 const ENTITY_SCRIPTS := {
 	"BugProjectile": preload("res://scripts/entities/bug_projectile.gd"),
@@ -161,7 +163,7 @@ func _cfg_number(section: String, key: String, fallback: float) -> float:
 
 
 # ============================================================================
-# 重新开始（联机同步）
+# 重新开始 / 返回标题（联机同步，仅房主可发起）
 # ============================================================================
 
 func is_networked() -> bool:
@@ -172,21 +174,27 @@ func is_server() -> bool:
 	return _is_server
 
 
-## 重新开始入口：服务器直接广播重启；客户端先请求服务器。
+## 房主点击「直接重新开始」：广播重启，两端一起重载对战场景。
 func request_restart() -> void:
 	if _is_server:
 		_restart.rpc()
-	else:
-		_request_restart.rpc_id(1)
 
 
-@rpc("any_peer", "call_remote", "reliable")
-func _request_restart() -> void:
+## 房主点击「返回标题界面」：广播回标题，两端一起断开并回标题。
+func request_return_to_title() -> void:
 	if _is_server:
-		_restart.rpc()
+		_return_to_title.rpc()
 
 
 @rpc("authority", "call_local", "reliable")
 func _restart() -> void:
 	get_tree().paused = false
 	get_tree().reload_current_scene()
+
+
+@rpc("authority", "call_local", "reliable")
+func _return_to_title() -> void:
+	NetworkManager.disconnect_peer()
+	get_tree().paused = false
+	GameState.reset()
+	get_tree().change_scene_to_file("res://scenes/title.tscn")
