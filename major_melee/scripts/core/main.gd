@@ -22,7 +22,7 @@ var _result_layer: CanvasLayer
 var _result_title: Label
 var _result_sub: Label
 
-@onready var sync: Node = $MatchSync
+@onready var sync: MatchSync = $MatchSync
 
 
 func _ready() -> void:
@@ -176,12 +176,17 @@ func _show_result() -> void:
 
 
 func _on_restart_pressed() -> void:
+	if sync != null and sync.is_networked():
+		sync.request_restart()  # 联机：同步重启，两端一起重载对战场景
+		return
 	get_tree().paused = false
 	# 重载对战场景：双方专业从 GameState 重新读取，同时清掉场景里的投掷物/塔吊等残留
 	get_tree().reload_current_scene()
 
 
 func _on_return_to_title_pressed() -> void:
+	if sync != null and sync.is_networked():
+		NetworkManager.disconnect_peer()
 	get_tree().paused = false
 	GameState.reset()
 	get_tree().change_scene_to_file("res://scenes/title.tscn")

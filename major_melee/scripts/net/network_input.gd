@@ -20,6 +20,8 @@ var _is_online := false
 func _ready() -> void:
 	process_priority = -100  # 先于 Fighter 处理，保证本帧输入当帧生效
 	_fighter = get_parent() as Fighter
+	if _fighter != null:
+		player_index = _fighter.player_index  # 从父 Fighter 同步（Fighter1=1，Fighter2=2）
 	_is_server = NetworkManager.is_server()
 	_is_online = NetworkManager.is_online()
 	# 本地玩家判定：本地模式=都读键盘；联机=房主控制 1 号、客户端控制 2 号

@@ -158,3 +158,35 @@ func _cfg_number(section: String, key: String, fallback: float) -> float:
 	if config == null:
 		return fallback
 	return config.get_number(section, key, fallback)
+
+
+# ============================================================================
+# 重新开始（联机同步）
+# ============================================================================
+
+func is_networked() -> bool:
+	return _is_networked
+
+
+func is_server() -> bool:
+	return _is_server
+
+
+## 重新开始入口：服务器直接广播重启；客户端先请求服务器。
+func request_restart() -> void:
+	if _is_server:
+		_restart.rpc()
+	else:
+		_request_restart.rpc_id(1)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _request_restart() -> void:
+	if _is_server:
+		_restart.rpc()
+
+
+@rpc("authority", "call_local", "reliable")
+func _restart() -> void:
+	get_tree().paused = false
+	get_tree().reload_current_scene()
