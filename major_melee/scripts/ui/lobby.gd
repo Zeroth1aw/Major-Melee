@@ -16,6 +16,7 @@ var _start_button: Button
 var _ip_edit: LineEdit
 var _port_spin: SpinBox
 var _host_ip_label: Label
+var _player_list_label: Label
 var _join_started_ms := 0   # 发起加入的时刻（0=未在连接），用于超时判断
 
 
@@ -74,6 +75,14 @@ func _build() -> void:
 	_host_ip_label.add_theme_color_override("font_color", UIStyle.GOLD)
 	_host_ip_label.text = "本机 IP：" + _format_local_ips()
 	box.add_child(_host_ip_label)
+
+	# 已连接玩家列表
+	_player_list_label = Label.new()
+	_player_list_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_player_list_label.add_theme_font_size_override("font_size", 14)
+	_player_list_label.add_theme_color_override("font_color", Color(0.6, 0.85, 1.0))
+	_player_list_label.text = "已连接玩家：无"
+	box.add_child(_player_list_label)
 
 	# --- 选人 ---
 	_pick_label = Label.new()
@@ -237,6 +246,7 @@ func _on_join_failed(reason: String) -> void:
 
 
 func _on_peer_joined(_peer_id: int) -> void:
+	_status_label.text = "对方已加入！双方选好角色后点「开始对战」。"
 	_refresh()
 
 
@@ -252,6 +262,16 @@ func _on_server_left() -> void:
 
 # --- 刷新 ---
 func _refresh() -> void:
+	# 已连接玩家列表
+	var ids: Array = NetworkManager.get_player_ids()
+	if ids.is_empty():
+		_player_list_label.text = "已连接玩家：无"
+	else:
+		var names := PackedStringArray()
+		for id in ids:
+			names.append("房主" if id == 1 else "房客 P%d" % id)
+		_player_list_label.text = "已连接玩家：" + "、".join(names)
+
 	for data in CharacterDB.get_all():
 		var card: Button = _char_buttons[data.id]
 		var selected: bool = _selected == data.id
