@@ -120,13 +120,13 @@ func _build() -> void:
 	ip_hint.add_theme_color_override("font_color", UIStyle.MUTED_COLOR)
 	_host_view.add_child(ip_hint)
 
-	for ip in _local_ips():
+	for entry in _local_ips():
 		var ip_button := Button.new()
-		ip_button.text = ip
+		ip_button.text = "%s　·　%s" % [entry["ip"], entry["name"]]
 		ip_button.focus_mode = Control.FOCUS_NONE
-		ip_button.custom_minimum_size = Vector2(320.0, 36.0)
+		ip_button.custom_minimum_size = Vector2(380.0, 36.0)
 		ip_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		ip_button.pressed.connect(_on_ip_copy_pressed.bind(ip))
+		ip_button.pressed.connect(_on_ip_copy_pressed.bind(entry["ip"]))
 		UIStyle.style_ghost_button(ip_button, 15)
 		_host_view.add_child(ip_button)
 
@@ -323,10 +323,20 @@ func _process(_delta: float) -> void:
 			NetworkManager.disconnect_peer()
 
 
-## 本机 IPv4 地址列表（房客填其中一个即可）。
-func _local_ips() -> PackedStringArray:
-	var ips := PackedStringArray()
+## 本机 IPv4 地址列表，每项带网卡名标注（房客填其中一个即可）。
+## 用 get_local_interfaces() 把地址和网卡名对上，方便辨认该发哪个给房客。
+func _local_ips() -> Array:
+	# 先按网卡收集，保持 interfaces 里的顺序（物理网卡一般排最前）
+	var result: Array = []
+	var seen := {}
+	for info in IP.get_local_interfaces():
+		for addr in info["addresses"]:
+			if addr.contains(".") and not addr.contains(":") and not addr.begins_with("127.") and not seen.has(addr):
+				seen[addr] = true
+				result.append({"ip": addr, "name": String(info["name"])})
+	# 兜底：某些平台 get_local_interfaces() 拿不全时再扫一遍地址池
 	for addr in IP.get_local_addresses():
-		if addr.contains(".") and not addr.contains(":") and not addr.begins_with("127."):
-			ips.append(addr)
-	return ips
+		if addr.contains(".") and not addr.contains(":") and not addr.begins_with("127.") and not seen.has(addr):
+			seen[addr] = true
+			result.append({"ip": addr, "name": "未知网卡"})
+	return result
