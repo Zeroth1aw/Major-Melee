@@ -186,6 +186,16 @@ var _red_light_time := 0.0         # J 红灯剩余时间（>0 时红灯生效�
 var _ticket_hits := 0              # 本次红灯已造成的罚单次数
 var _ticket_cd := 0.0              # 罚单扣血间隔
 
+# --- 联机支持（局域网对战） -------------------------------------------------
+var is_network_remote := false     # 客户端上的远端视图：不模拟，只插值服务器快照
+var _snap_position := Vector2.ZERO # 服务器快照位置（插值目标）
+var _snap_velocity := Vector2.ZERO
+var _snap_facing := 1
+var _snap_health := 0.0
+var _snap_state := State.IDLE
+var _snap_is_dead := false
+var _remote_interp_speed := 18.0   # 远端位置插值速度（越大越跟手、越易抖）
+
 
 func _ready() -> void:
 	add_to_group("fighters")
@@ -232,6 +242,10 @@ func _tick_combat_timers(delta: float) -> void:
 ## 每物理帧的执行顺序：处理硬直/死亡 -> 重力 -> 格挡/移动/跳跃 -> 攻击技能 -> 位移 -> 更新状态
 func _physics_process(delta: float) -> void:
 	if data == null:
+		return
+	# 联机：远端视图不模拟，只平滑插值到服务器快照位置
+	if is_network_remote:
+		position = position.lerp(_snap_position, clampf(delta * _remote_interp_speed, 0.0, 1.0))
 		return
 	_tick_combat_timers(delta)
 
@@ -335,6 +349,79 @@ func _physics_process(delta: float) -> void:
 
 	_refresh_locomotion()
 	_apply_facing()
+
+
+# ============================================================================
+# 联机：快照读/写
+# ============================================================================
+
+## 服务器用：把当前状态打包成可网络传输的快照。
+func get_network_snapshot() -> Dictionary:
+	return {
+		"px": position.x, "py": position.y,
+		"vx": velocity.x, "vy": velocity.y,
+		"f": facing,
+		"h": health,
+		"s": int(state),
+		"d": is_dead,
+		"cd": [_skill_cooldowns[0], _skill_cooldowns[1], _skill_cooldowns[2]],
+		"acd": _attack_cd,
+		"buffs": _buffs,
+		"bug": _bug_time,
+		"disc": _disconnect_time,
+		"wet": _wet_time,
+		"stun": _stun_time,
+		"sigma": _sigma_stacks,
+		"sfail": _sigma_fail_time,
+		"blade": code_blade_active,
+		"gun": _stun_gun_out,
+		"phantom": _phantom,
+		"red": _red_light_time,
+	}
+
+
+## 客户端用：应用服务器快照（远端视图会在 _physics_process 里插值到目标位置）。
+func apply_network_snapshot(snap: Dictionary) -> void:
+	_snap_position = Vector2(float(snap.get("px", position.x)), float(snap.get("py", position.y)))
+	_snap_velocity = Vector2(float(snap.get("vx", 0.0)), float(snap.get("vy", 0.0)))
+	var f := int(snap.get("f", facing))
+	if f != facing:
+		facing = f
+		_apply_facing()
+	var h := float(snap.get("h", health))
+	if not is_equal_approx(h, health):
+		health = h
+		health_changed.emit(health, data.max_health if data != null else 100.0)
+	var s := int(snap.get("s", int(state)))
+	if s != int(state):
+		var new_state: State = s as State
+		_set_state(new_state, true)
+	var d := bool(snap.get("d", is_dead))
+	if d != is_dead:
+		is_dead = d
+		if d:
+			died.emit(self)
+
+	# --- 阶段 2：技能冷却 / 增益 / 状态（HUD 与状态图标每帧轮询，设好字段即可） ---
+	_attack_cd = float(snap.get("acd", _attack_cd))
+	var cd: Array = snap.get("cd", [])
+	for i in mini(3, cd.size()):
+		_skill_cooldowns[i] = float(cd[i])
+	var buffs: Array = snap.get("buffs", [])
+	_buffs.clear()
+	for b in buffs:
+		if b is Dictionary:
+			_buffs.append(b)
+	_bug_time = float(snap.get("bug", _bug_time))
+	_disconnect_time = float(snap.get("disc", _disconnect_time))
+	_wet_time = float(snap.get("wet", _wet_time))
+	_stun_time = float(snap.get("stun", _stun_time))
+	_sigma_stacks = int(snap.get("sigma", _sigma_stacks))
+	_sigma_fail_time = float(snap.get("sfail", _sigma_fail_time))
+	code_blade_active = bool(snap.get("blade", code_blade_active))
+	_stun_gun_out = bool(snap.get("gun", _stun_gun_out))
+	_phantom = bool(snap.get("phantom", _phantom))
+	_red_light_time = float(snap.get("red", _red_light_time))
 
 
 # ============================================================================
