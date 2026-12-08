@@ -10,7 +10,7 @@ extends Node
 const GameState = preload("res://scripts/core/game_state.gd")
 
 const HEARTBEAT_INTERVAL := 1.0
-const HEARTBEAT_TIMEOUT_MS := 5000
+const HEARTBEAT_TIMEOUT_MS := 30000
 const MESSAGE := "对方已断开连接，正在返回标题界面…"
 
 var _armed := false        # 有对端在线时才开始心跳监测
