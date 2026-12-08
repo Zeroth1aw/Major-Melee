@@ -3,6 +3,9 @@ extends Control
 ## skills), active buffs and a control hint. Drawn directly, so it stays cheap
 ## and easy to replace with a proper Control-based layout later.
 
+const GameState = preload("res://scripts/core/game_state.gd")
+const UIStyle = preload("res://scripts/ui/ui_style.gd")
+
 const BAR_WIDTH := 380.0
 const BAR_HEIGHT := 24.0
 const PIP_HEIGHT := 40.0
@@ -14,6 +17,33 @@ var _fighters: Array[Fighter] = []
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_refresh_fighters()
+	_build_exit_button()
+
+
+## 退出对局按钮（顶部居中）：同屏回主界面；局域网回选专业界面（保持连接）。
+func _build_exit_button() -> void:
+	var exit_button := Button.new()
+	exit_button.text = "退出对局"
+	exit_button.focus_mode = Control.FOCUS_NONE
+	exit_button.custom_minimum_size = Vector2(120.0, 34.0)
+	exit_button.anchor_left = 0.5
+	exit_button.anchor_right = 0.5
+	exit_button.offset_left = -60.0
+	exit_button.offset_right = 60.0
+	exit_button.offset_top = 12.0
+	exit_button.offset_bottom = 46.0
+	exit_button.pressed.connect(_on_exit_pressed)
+	UIStyle.style_ghost_button(exit_button, 15)
+	add_child(exit_button)
+
+
+func _on_exit_pressed() -> void:
+	if GameState.networked:
+		# 局域网：回到选专业界面，保持与房主/房客的连接
+		get_tree().change_scene_to_file("res://scenes/character_select.tscn")
+	else:
+		GameState.networked = false
+		get_tree().change_scene_to_file("res://scenes/title.tscn")
 
 
 func _process(_delta: float) -> void:
