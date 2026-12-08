@@ -16,10 +16,12 @@ const MESSAGE := "对方已断开连接，正在返回标题界面…"
 var _armed := false        # 有对端在线时才开始心跳监测
 var _last_beat_ms := 0     # 最近一次收到心跳的时刻（server=房客 ack / client=房主 hb）
 var _handling := false     # 防止重复触发
+var _notice_layer: CanvasLayer = null  # 断线提示层（切回标题后释放）
 
 
 func _ready() -> void:
-	NetworkManager.host_started.connect(_on_session_up)
+	# 房主不在 host_started 时 arm：没有房客时心跳没有对端，
+	# 会让「空等房客超过 30 秒」的房主被误判失联踢回标题。
 	NetworkManager.join_succeeded.connect(_arm)
 	NetworkManager.peer_joined.connect(_on_peer_up)
 	NetworkManager.peer_left.connect(_on_peer_left)
@@ -33,10 +35,6 @@ func _ready() -> void:
 
 
 # ---------------------------------------------------------------- 心跳
-
-func _on_session_up(_port: int) -> void:
-	_arm()
-
 
 func _on_peer_up(_peer_id: int) -> void:
 	_arm()
@@ -55,6 +53,9 @@ func _on_heartbeat_tick() -> void:
 	if OS.has_feature("editor") or OS.get_environment("MM_DEBUG_HEARTBEAT") != "":
 		print("[NET] HB tick server=%s elapsed=%d" % [NetworkManager.is_server(), elapsed])
 	if NetworkManager.is_server():
+		# 双保险：没有对端时不发心跳、不计超时（避免空等房客时误判）
+		if NetworkManager.get_player_ids().size() < 2:
+			return
 		_hb.rpc()
 		if Time.get_ticks_msec() - _last_beat_ms > HEARTBEAT_TIMEOUT_MS:
 			print("[NET] HEARTBEAT_TIMEOUT server-side")
@@ -113,19 +114,34 @@ func _handle_disconnect() -> void:
 
 	if not is_inside_tree():
 		return
+	# 等待期间用户可能已自己返回标题，此时只清理提示层即可
+	var after := get_tree().current_scene
+	if after != null and after.scene_file_path == "res://scenes/title.tscn":
+		_clear_notice()
+		_handling = false
+		return
 	if NetworkManager.is_online():
 		NetworkManager.disconnect_peer()
 	GameState.reset_all()
+	_clear_notice()
 	_handling = false
 	get_tree().change_scene_to_file("res://scenes/title.tscn")
 
 
+func _clear_notice() -> void:
+	if _notice_layer != null and is_instance_valid(_notice_layer):
+		_notice_layer.queue_free()
+	_notice_layer = null
+
+
 ## 全屏半透明遮罩 + 居中提示条，出现在任何界面之上。
 func _show_notice() -> void:
+	_clear_notice()
 	var layer := CanvasLayer.new()
 	layer.layer = 100
 	layer.name = "DisconnectNotice"
 	get_tree().root.add_child(layer)
+	_notice_layer = layer
 
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.6)
