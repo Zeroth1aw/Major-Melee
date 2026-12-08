@@ -211,6 +211,8 @@ func _on_host_room_pressed() -> void:
 	if NetworkManager.host(NetworkManager.DEFAULT_PORT):
 		_show_host_view()
 		_status_label.text = "房间已创建（端口 %d），等待房客加入…" % NetworkManager.port
+	else:
+		_status_label.text = "创建失败：端口 %d 可能被占用（请关掉其他游戏实例后重试）" % NetworkManager.DEFAULT_PORT
 
 
 func _on_join_room_pressed() -> void:
