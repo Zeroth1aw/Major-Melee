@@ -198,3 +198,16 @@ func _return_to_title() -> void:
 	get_tree().paused = false
 	GameState.reset()
 	get_tree().change_scene_to_file("res://scenes/title.tscn")
+
+
+## 房主点击战斗中的「退出对局」：两端一起回选专业界面（保持连接）。
+func request_back_to_select() -> void:
+	if _is_server:
+		_back_to_select.rpc()
+
+
+@rpc("authority", "call_local", "reliable")
+func _back_to_select() -> void:
+	get_tree().paused = false
+	# 不断开连接：回到选专业界面后可重新选专业再开一局
+	get_tree().change_scene_to_file("res://scenes/character_select.tscn")

@@ -20,8 +20,12 @@ func _ready() -> void:
 	_build_exit_button()
 
 
-## 退出对局按钮（顶部居中）：同屏回主界面；局域网回选专业界面（保持连接）。
+## 退出对局按钮（顶部居中）：
+## 同屏模式所有人可见，点击回主界面；
+## 局域网模式仅房主可见，点击后房客被一起拉回选专业界面（保持连接）。
 func _build_exit_button() -> void:
+	if GameState.networked and not _is_host():
+		return
 	var exit_button := Button.new()
 	exit_button.text = "退出对局"
 	exit_button.focus_mode = Control.FOCUS_NONE
@@ -37,10 +41,19 @@ func _build_exit_button() -> void:
 	add_child(exit_button)
 
 
+## 房主判断直接用 NetworkManager（autoload，HUD 构建时 MatchSync.setup 还没跑）。
+func _is_host() -> bool:
+	return NetworkManager.is_server()
+
+
 func _on_exit_pressed() -> void:
 	if GameState.networked:
-		# 局域网：回到选专业界面，保持与房主/房客的连接
-		get_tree().change_scene_to_file("res://scenes/character_select.tscn")
+		# 局域网：房主广播，两端一起回选专业界面（保持连接）
+		var sync := get_node_or_null("/root/Main/MatchSync")
+		if sync != null and sync.has_method("request_back_to_select"):
+			sync.request_back_to_select()
+		else:
+			get_tree().change_scene_to_file("res://scenes/character_select.tscn")
 	else:
 		GameState.networked = false
 		get_tree().change_scene_to_file("res://scenes/title.tscn")
