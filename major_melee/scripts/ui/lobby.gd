@@ -1,23 +1,33 @@
 extends Control
-## 局域网联机大厅：Host / Join + 选人 + 开始。
-## 房主创建服务器并选人；客户端加入并选人；房主点「开始」后双方进入对战。
+## 局域网联机房间界面：创建房间 / 加入房间。
+##
+## 创建房间：自动开 7777 端口，显示本机 IP（点击复制）；
+##           房客加入后出现「开始选专业」，点击后双方进入选专业界面。
+## 加入房间：输入房主 IP 后「搜索房间并加入」；加入成功后等待房主开始选专业。
 
 const UIStyle = preload("res://scripts/ui/ui_style.gd")
 const GameState = preload("res://scripts/core/game_state.gd")
 
-var _selected: StringName = &""          # 本地玩家选的角色
-var _remote_selected: StringName = &""  # 远端玩家选的角色（房主视角才有意义）
-var _char_buttons: Dictionary = {}
-var _pick_label: Label
 var _status_label: Label
-var _host_button: Button
-var _join_button: Button
-var _start_button: Button
-var _ip_edit: LineEdit
-var _port_spin: SpinBox
-var _host_ip_label: Label
 var _player_list_label: Label
+
+# 初始视图：两个入口按钮
+var _entry_box: VBoxContainer
+var _host_room_button: Button
+var _join_room_button: Button
+
+# 创建房间视图
+var _host_view: VBoxContainer
+var _start_select_button: Button
+
+# 加入房间视图
+var _join_view: VBoxContainer
+var _ip_edit: LineEdit
+var _search_button: Button
+
+var _back_button: Button
 var _join_started_ms := 0   # 发起加入的时刻（0=未在连接），用于超时判断
+var _guest_joined := false  # 房主视角：房客是否已加入
 
 
 func _ready() -> void:
@@ -29,7 +39,7 @@ func _ready() -> void:
 	NetworkManager.peer_left.connect(_on_peer_left)
 	NetworkManager.server_left.connect(_on_server_left)
 	_build()
-	_refresh()
+	_show_entry()
 
 
 func _build() -> void:
@@ -50,12 +60,12 @@ func _build() -> void:
 	center.add_child(panel)
 
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 10)
-	box.custom_minimum_size = Vector2(480.0, 0.0)
+	box.add_theme_constant_override("separation", 12)
+	box.custom_minimum_size = Vector2(520.0, 0.0)
 	panel.add_child(box)
 
 	var title := Label.new()
-	title.text = "局域网对战"
+	title.text = "局域网联机"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 34)
 	title.add_theme_color_override("font_color", UIStyle.GOLD)
@@ -68,15 +78,6 @@ func _build() -> void:
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(_status_label)
 
-	# 本机 IP（房主用它告诉房客该填哪个 IP）
-	_host_ip_label = Label.new()
-	_host_ip_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_host_ip_label.add_theme_font_size_override("font_size", 13)
-	_host_ip_label.add_theme_color_override("font_color", UIStyle.GOLD)
-	_host_ip_label.text = "本机 IP：" + _format_local_ips()
-	box.add_child(_host_ip_label)
-
-	# 已连接玩家列表
 	_player_list_label = Label.new()
 	_player_list_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_player_list_label.add_theme_font_size_override("font_size", 14)
@@ -84,222 +85,224 @@ func _build() -> void:
 	_player_list_label.text = "已连接玩家：无"
 	box.add_child(_player_list_label)
 
-	# --- 选人 ---
-	_pick_label = Label.new()
-	_pick_label.text = "尚未选择角色"
-	_pick_label.add_theme_font_size_override("font_size", 14)
-	_pick_label.add_theme_color_override("font_color", UIStyle.MUTED_COLOR)
-	box.add_child(_pick_label)
+	# --- 初始视图：创建房间 / 加入房间 ---
+	_entry_box = VBoxContainer.new()
+	_entry_box.add_theme_constant_override("separation", 12)
+	box.add_child(_entry_box)
 
-	var char_list := VBoxContainer.new()
-	char_list.add_theme_constant_override("separation", 4)
-	box.add_child(char_list)
-	for data in CharacterDB.get_all():
-		var card := Button.new()
-		card.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		card.focus_mode = Control.FOCUS_NONE
-		card.custom_minimum_size = Vector2(0.0, 40.0)
-		card.pressed.connect(_on_character_pressed.bind(data.id))
-		char_list.add_child(card)
-		_char_buttons[data.id] = card
-		UIStyle.style_character_card(card, data.color, false, 17)
+	_host_room_button = Button.new()
+	_host_room_button.text = "创建房间"
+	_host_room_button.focus_mode = Control.FOCUS_NONE
+	_host_room_button.custom_minimum_size = Vector2(320.0, 54.0)
+	_host_room_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_host_room_button.pressed.connect(_on_host_room_pressed)
+	UIStyle.style_action_button(_host_room_button, UIStyle.GOLD, 20, 54.0)
+	_entry_box.add_child(_host_room_button)
 
-	# --- Host / Join ---
-	var net_row := HBoxContainer.new()
-	net_row.add_theme_constant_override("separation", 8)
-	box.add_child(net_row)
+	_join_room_button = Button.new()
+	_join_room_button.text = "加入房间"
+	_join_room_button.focus_mode = Control.FOCUS_NONE
+	_join_room_button.custom_minimum_size = Vector2(320.0, 54.0)
+	_join_room_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_join_room_button.pressed.connect(_on_join_room_pressed)
+	UIStyle.style_action_button(_join_room_button, UIStyle.GOLD, 20, 54.0)
+	_entry_box.add_child(_join_room_button)
 
-	_host_button = Button.new()
-	_host_button.text = "创建主机 (Host)"
-	_host_button.focus_mode = Control.FOCUS_NONE
-	_host_button.pressed.connect(_on_host_pressed)
-	UIStyle.style_action_button(_host_button, UIStyle.GOLD, 17, 40.0)
-	net_row.add_child(_host_button)
+	# --- 创建房间视图：IP 列表 + 等待 + 开始选专业 ---
+	_host_view = VBoxContainer.new()
+	_host_view.add_theme_constant_override("separation", 10)
+	box.add_child(_host_view)
+
+	var ip_hint := Label.new()
+	ip_hint.text = "本机 IP（点击复制，默认端口 %d）" % NetworkManager.DEFAULT_PORT
+	ip_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ip_hint.add_theme_font_size_override("font_size", 14)
+	ip_hint.add_theme_color_override("font_color", UIStyle.MUTED_COLOR)
+	_host_view.add_child(ip_hint)
+
+	for ip in _local_ips():
+		var ip_button := Button.new()
+		ip_button.text = ip
+		ip_button.focus_mode = Control.FOCUS_NONE
+		ip_button.custom_minimum_size = Vector2(320.0, 36.0)
+		ip_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		ip_button.pressed.connect(_on_ip_copy_pressed.bind(ip))
+		UIStyle.style_ghost_button(ip_button, 15)
+		_host_view.add_child(ip_button)
+
+	_start_select_button = Button.new()
+	_start_select_button.text = "开始选专业 ▶"
+	_start_select_button.focus_mode = Control.FOCUS_NONE
+	_start_select_button.custom_minimum_size = Vector2(320.0, 52.0)
+	_start_select_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_start_select_button.visible = false
+	_start_select_button.pressed.connect(_on_start_select_pressed)
+	UIStyle.style_action_button(_start_select_button, UIStyle.GOLD, 19, 52.0)
+	_host_view.add_child(_start_select_button)
+
+	# --- 加入房间视图：IP 输入 + 搜索并加入 ---
+	_join_view = VBoxContainer.new()
+	_join_view.add_theme_constant_override("separation", 10)
+	box.add_child(_join_view)
+
+	var ip_label := Label.new()
+	ip_label.text = "房主 IP（默认端口 %d）" % NetworkManager.DEFAULT_PORT
+	ip_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ip_label.add_theme_font_size_override("font_size", 14)
+	ip_label.add_theme_color_override("font_color", UIStyle.MUTED_COLOR)
+	_join_view.add_child(ip_label)
 
 	_ip_edit = LineEdit.new()
-	_ip_edit.text = "127.0.0.1"
-	_ip_edit.placeholder_text = "主机 IP"
-	_ip_edit.custom_minimum_size = Vector2(150.0, 40.0)
-	net_row.add_child(_ip_edit)
+	_ip_edit.text = "192.168."
+	_ip_edit.placeholder_text = "输入房主 IP，例如 192.168.1.23"
+	_ip_edit.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_ip_edit.custom_minimum_size = Vector2(320.0, 44.0)
+	_ip_edit.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_join_view.add_child(_ip_edit)
 
-	_join_button = Button.new()
-	_join_button.text = "加入 (Join)"
-	_join_button.focus_mode = Control.FOCUS_NONE
-	_join_button.pressed.connect(_on_join_pressed)
-	UIStyle.style_ghost_button(_join_button, 16)
-	net_row.add_child(_join_button)
+	_search_button = Button.new()
+	_search_button.text = "搜索房间并加入"
+	_search_button.focus_mode = Control.FOCUS_NONE
+	_search_button.custom_minimum_size = Vector2(320.0, 50.0)
+	_search_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_search_button.pressed.connect(_on_search_pressed)
+	UIStyle.style_action_button(_search_button, UIStyle.GOLD, 18, 50.0)
+	_join_view.add_child(_search_button)
 
-	_port_spin = SpinBox.new()
-	_port_spin.min_value = 1024
-	_port_spin.max_value = 65535
-	_port_spin.step = 1
-	_port_spin.value = NetworkManager.port
-	_port_spin.custom_minimum_size = Vector2(100.0, 40.0)
-	net_row.add_child(_port_spin)
+	# --- 返回 ---
+	var spacer := Control.new()
+	spacer.custom_minimum_size = Vector2(0.0, 8.0)
+	box.add_child(spacer)
 
-	# --- 开始 / 返回 ---
-	var action_row := HBoxContainer.new()
-	action_row.add_theme_constant_override("separation", 8)
-	box.add_child(action_row)
-
-	_start_button = Button.new()
-	_start_button.text = "开始对战 ▶"
-	_start_button.focus_mode = Control.FOCUS_NONE
-	_start_button.pressed.connect(_on_start_pressed)
-	_start_button.disabled = true
-	UIStyle.style_action_button(_start_button, UIStyle.GOLD, 19, 46.0)
-	action_row.add_child(_start_button)
-
-	var back := Button.new()
-	back.text = "← 返回标题"
-	back.focus_mode = Control.FOCUS_NONE
-	back.pressed.connect(_on_back_pressed)
-	UIStyle.style_ghost_button(back, 16)
-	action_row.add_child(back)
+	_back_button = Button.new()
+	_back_button.text = "← 返回标题"
+	_back_button.focus_mode = Control.FOCUS_NONE
+	_back_button.custom_minimum_size = Vector2(200.0, 40.0)
+	_back_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_back_button.pressed.connect(_on_back_pressed)
+	UIStyle.style_ghost_button(_back_button, 16)
+	box.add_child(_back_button)
 
 
-# --- 连接 ---
-func _on_host_pressed() -> void:
+# --- 视图切换 ---
+func _show_entry() -> void:
+	_entry_box.visible = true
+	_host_view.visible = false
+	_join_view.visible = false
+	_status_label.text = "选择创建房间或加入房间"
+
+
+func _show_host_view() -> void:
+	_entry_box.visible = false
+	_host_view.visible = true
+	_join_view.visible = false
+
+
+func _show_join_view() -> void:
+	_entry_box.visible = false
+	_host_view.visible = false
+	_join_view.visible = true
+
+
+# --- 连接动作 ---
+func _on_host_room_pressed() -> void:
 	if NetworkManager.is_online():
 		return
-	if NetworkManager.host(int(_port_spin.value)):
-		_status_label.text = "已创建主机，端口 %d。\n告诉对方你的 IP：%s" % [NetworkManager.port, _format_local_ips()]
-		_refresh()
+	if NetworkManager.host(NetworkManager.DEFAULT_PORT):
+		_show_host_view()
+		_status_label.text = "房间已创建（端口 %d），等待房客加入…" % NetworkManager.port
 
 
-func _on_join_pressed() -> void:
+func _on_join_room_pressed() -> void:
+	if NetworkManager.is_online():
+		return
+	_show_join_view()
+	_status_label.text = "输入房主 IP 后点击「搜索房间并加入」"
+
+
+func _on_search_pressed() -> void:
 	if NetworkManager.is_online():
 		return
 	var ip := _ip_edit.text.strip_edges()
 	if ip.is_empty():
-		_status_label.text = "请输入主机 IP"
+		_status_label.text = "请先输入房主 IP"
 		return
-	NetworkManager.join(ip, int(_port_spin.value))
+	_search_button.disabled = true
+	NetworkManager.join(ip, NetworkManager.DEFAULT_PORT)
 	_join_started_ms = Time.get_ticks_msec()
-	_status_label.text = "正在连接 %s:%d ..." % [ip, int(_port_spin.value)]
-	_refresh()
+	_status_label.text = "正在搜索房间 %s:%d …" % [ip, NetworkManager.DEFAULT_PORT]
 
 
-func _on_start_pressed() -> void:
+func _on_ip_copy_pressed(ip: String) -> void:
+	DisplayServer.clipboard_set(ip)
+	_status_label.text = "已复制 IP：%s，发给房客即可" % ip
+
+
+func _on_start_select_pressed() -> void:
 	if not NetworkManager.is_server():
 		return
-	if _selected == &"" or _remote_selected == &"":
-		_status_label.text = "双方都选好角色才能开始"
+	if not _guest_joined:
 		return
-	var p1 := String(_selected)
-	var p2 := String(_remote_selected)
-	_net_start.rpc(p1, p2)
+	_net_goto_select.rpc()
 
 
 func _on_back_pressed() -> void:
 	if NetworkManager.is_online():
 		NetworkManager.disconnect_peer()
+	GameState.networked = false
 	get_tree().change_scene_to_file("res://scenes/title.tscn")
 
 
-# --- 选人 ---
-func _on_character_pressed(id: StringName) -> void:
-	_selected = id
-	if NetworkManager.is_online() and not NetworkManager.is_server():
-		_net_character.rpc_id(1, String(id))
-	_refresh()
-
-
-# --- 进入对战 ---
-func _enter_match(p1: String, p2: String) -> void:
-	GameState.p1_character = StringName(p1)
-	GameState.p2_character = StringName(p2)
-	get_tree().change_scene_to_file("res://scenes/main.tscn")
+# --- 进入选专业 ---
+func _enter_select() -> void:
+	GameState.networked = true
+	get_tree().change_scene_to_file("res://scenes/character_select.tscn")
 
 
 # --- RPC ---
-@rpc("any_peer", "call_remote", "reliable")
-func _net_character(id: String) -> void:
-	if not NetworkManager.is_server():
-		return
-	_remote_selected = StringName(id)
-	_refresh()
-
-
 @rpc("authority", "call_local", "reliable")
-func _net_start(p1: String, p2: String) -> void:
-	_enter_match(p1, p2)
+func _net_goto_select() -> void:
+	_enter_select()
 
 
 # --- NetworkManager 信号 ---
 func _on_host_started(_port: int) -> void:
-	_refresh()
+	_show_host_view()
+	_status_label.text = "房间已创建（端口 %d），等待房客加入…" % NetworkManager.port
 
 
 func _on_join_succeeded() -> void:
 	_join_started_ms = 0
-	_status_label.text = "已连接，等待房主开始。"
-	if _selected != &"":
-		_net_character.rpc_id(1, String(_selected))
-	_refresh()
+	_search_button.disabled = true
+	_status_label.text = "已加入房间，等待房主开始选专业…"
+	_player_list_label.text = "已连接玩家：房主、我"
 
 
 func _on_join_failed(reason: String) -> void:
 	_join_started_ms = 0
+	_search_button.disabled = false
 	_status_label.text = reason
-	_refresh()
 
 
 func _on_peer_joined(_peer_id: int) -> void:
-	_status_label.text = "对方已加入！双方选好角色后点「开始对战」。"
-	_refresh()
+	_guest_joined = true
+	_status_label.text = "房客已加入！点击「开始选专业」进入选专业界面。"
+	_start_select_button.visible = true
+	_player_list_label.text = "已连接玩家：房主、房客"
 
 
 func _on_peer_left(_peer_id: int) -> void:
-	_remote_selected = &""
-	_refresh()
+	_guest_joined = false
+	_start_select_button.visible = false
+	_status_label.text = "房客已离开，继续等待新的房客加入…"
+	_player_list_label.text = "已连接玩家：房主"
 
 
 func _on_server_left() -> void:
-	_status_label.text = "主机已断开。"
-	_refresh()
-
-
-# --- 刷新 ---
-func _refresh() -> void:
-	# 已连接玩家列表
-	var ids: Array = NetworkManager.get_player_ids()
-	if ids.is_empty():
-		_player_list_label.text = "已连接玩家：无"
-	else:
-		var names := PackedStringArray()
-		for id in ids:
-			names.append("房主" if id == 1 else "房客 P%d" % id)
-		_player_list_label.text = "已连接玩家：" + "、".join(names)
-
-	for data in CharacterDB.get_all():
-		var card: Button = _char_buttons[data.id]
-		var selected: bool = _selected == data.id
-		card.text = ("▶ " if selected else "　") + "%s　·　%s" % [data.display_name, data.weapon_name]
-		UIStyle.style_character_card(card, data.color, selected, 17)
-
-	if _selected == &"":
-		_pick_label.text = "尚未选择角色"
-		_pick_label.add_theme_color_override("font_color", UIStyle.MUTED_COLOR)
-	else:
-		var data := CharacterDB.get_data(_selected)
-		_pick_label.text = "已选择：%s" % data.display_name
-		_pick_label.add_theme_color_override("font_color", data.color)
-
-	if not NetworkManager.is_online():
-		_host_button.disabled = false
-		_join_button.disabled = false
-		_start_button.disabled = true
-		_start_button.visible = false
-	elif NetworkManager.is_server():
-		_host_button.disabled = true
-		_join_button.disabled = true
-		_start_button.visible = true
-		_start_button.disabled = _selected == &"" or _remote_selected == &""
-	else:
-		_host_button.disabled = true
-		_join_button.disabled = true
-		_start_button.visible = false
+	_join_started_ms = 0
+	_search_button.disabled = false
+	_status_label.text = "房主已断开连接。"
+	_player_list_label.text = "已连接玩家：无"
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -308,21 +311,20 @@ func _unhandled_input(event: InputEvent) -> void:
 		_on_back_pressed()
 
 
-## 连接超时检测：加入后 8 秒仍未连上则提示并复位。
+# --- 连接超时检测：加入后 8 秒仍未连上则提示并复位 ---
 func _process(_delta: float) -> void:
 	if _join_started_ms > 0 and not NetworkManager.is_online():
 		if Time.get_ticks_msec() - _join_started_ms > 8000:
 			_join_started_ms = 0
-			_status_label.text = "连接超时。请检查对方 IP、端口，以及防火墙是否放行 UDP %d。" % int(_port_spin.value)
+			_search_button.disabled = false
+			_status_label.text = "未搜索到房间。请检查房主 IP、端口 %d，以及防火墙是否放行。" % NetworkManager.DEFAULT_PORT
 			NetworkManager.disconnect_peer()
 
 
-## 本机 IPv4 地址列表（房主告诉房客用哪个 IP）。
-func _format_local_ips() -> String:
+## 本机 IPv4 地址列表（房客填其中一个即可）。
+func _local_ips() -> PackedStringArray:
 	var ips := PackedStringArray()
 	for addr in IP.get_local_addresses():
 		if addr.contains(".") and not addr.contains(":") and not addr.begins_with("127."):
 			ips.append(addr)
-	if ips.is_empty():
-		return "（未检测到）"
-	return "、".join(ips)
+	return ips
