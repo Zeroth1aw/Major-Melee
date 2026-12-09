@@ -37,6 +37,10 @@ var _portrait: Texture2D = null
 var _portrait_alpha := 0.0            # 真人照片透明度
 var _portrait_rise := 0.0             # 真人照片升起进度 0~1
 var _glow_alpha := 1.0                # 照片光芒强度（入场结束后淡出）
+var _portrait_alt_tex: Texture2D = null   # 备选展示图（点击切换）
+var _portrait_alt := false                # 当前是否显示备选图
+var _portrait_mix := 0.0                  # 切换混合度 0=儿童画 1=备选图
+var _entrance_done := false               # 入场动画是否结束
 var _time := 0.0
 var _status_label: Label
 var _start_button: Button
@@ -56,6 +60,7 @@ func _ready() -> void:
 		_hover_scale[id] = 1.0
 	_beam_textures[INTERDISCIPLINARY] = null
 	_portrait = load("res://assets/ui/select/portrait.png")
+	_portrait_alt_tex = load("res://assets/ui/select/portrait_alt.png")
 	_emblem_alpha[INTERDISCIPLINARY] = 0.0
 	_emblem_scale[INTERDISCIPLINARY] = 1.0
 	_hover_scale[INTERDISCIPLINARY] = 1.0
@@ -203,6 +208,7 @@ func _play_entrance() -> void:
 	var tw7 := create_tween()
 	tw7.tween_interval(BEAMS.size() * 0.3 + 0.6)
 	tw7.tween_method(func(v: float) -> void: _glow_alpha = v, 1.0, 0.0, 0.6)
+	tw7.tween_callback(func() -> void: _entrance_done = true)
 
 
 
@@ -257,6 +263,23 @@ func _on_board_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		if hover != &"":
 			_on_beam_clicked(hover)
+		elif _entrance_done and _in_portrait_region(pos):
+			_toggle_portrait()
+
+
+## 照片梯形区域判定（与贴图烘焙几何一致：光源 ±16 度，y 60~560）
+func _in_portrait_region(pos: Vector2) -> bool:
+	if pos.y < 54.0 or pos.y > 566.0:
+		return false
+	var half_w := 6.0 + 0.2867 * (LIGHT_POS.y - pos.y)   # tan(16°)≈0.2867 + 羽化余量
+	return absf(pos.x - LIGHT_POS.x) <= half_w
+
+
+func _toggle_portrait() -> void:
+	AudioManager.play("ui_click")
+	_portrait_alt = not _portrait_alt
+	create_tween().tween_method(func(v: float) -> void: _portrait_mix = v,
+		_portrait_mix, 1.0 if _portrait_alt else 0.0, 0.3)
 
 
 func _on_beam_clicked(id: StringName) -> void:
@@ -380,6 +403,9 @@ func _draw() -> void:
 					Color(1.0, 0.9, 0.6, 0.10 * glow_a), 4.0, true)
 		draw_texture_rect(_portrait, Rect2(0.0, y_off, 1280.0, 720.0), false,
 			Color(1, 1, 1, _portrait_alpha))
+		if _portrait_mix > 0.0 and _portrait_alt_tex != null:
+			draw_texture_rect(_portrait_alt_tex, Rect2(0.0, y_off, 1280.0, 720.0), false,
+				Color(1, 1, 1, _portrait_alpha * _portrait_mix))
 
 	_draw_light()
 
