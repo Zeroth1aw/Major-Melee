@@ -33,6 +33,8 @@ var _emblem_alpha := {}           # char_id -> 图案透明度 0~1
 var _emblem_scale := {}           # char_id -> 图案缩放（入场弹出用）
 var _hover_scale := {}            # char_id -> 光束悬停缩放 1~1.08
 var _hover_id := &""
+var _portrait: Texture2D = null
+var _portrait_alpha := 0.0            # 真人照片透明度（入场末尾淡入）
 var _time := 0.0
 var _status_label: Label
 var _start_button: Button
@@ -51,6 +53,7 @@ func _ready() -> void:
 		_emblem_scale[id] = 1.0
 		_hover_scale[id] = 1.0
 	_beam_textures[INTERDISCIPLINARY] = null
+	_portrait = load("res://assets/ui/select/portrait.png")
 	_emblem_alpha[INTERDISCIPLINARY] = 0.0
 	_emblem_scale[INTERDISCIPLINARY] = 1.0
 	_hover_scale[INTERDISCIPLINARY] = 1.0
@@ -185,6 +188,10 @@ func _play_entrance() -> void:
 	if _footer_bar != null:
 		var tw5 := create_tween()
 		tw5.tween_property(_footer_bar, "modulate:a", 1.0, 0.3)
+	# 真人照片最后淡入
+	var tw6 := create_tween()
+	tw6.tween_interval(BEAMS.size() * 0.3 + 0.4)
+	tw6.tween_method(func(v: float) -> void: _portrait_alpha = v, 0.0, 1.0, 0.4)
 
 
 # ---------------------------------------------------------------- 输入
@@ -352,6 +359,12 @@ func _draw() -> void:
 		var lit := _hover_id == id or _get_pick(1) == id or _get_pick(2) == id
 		var hover_k: float = _hover_scale[id]
 		_draw_beam(beam, progress, lit, hover_k)
+
+	# 真人照片：三角贴合土木/海洋光束之间的空隙
+	if _portrait != null and _portrait_alpha > 0.0:
+		draw_texture_rect(_portrait,
+			Rect2(640.0 - 186.0, 54.0, 372.0, 432.0), false,
+			Color(1, 1, 1, _portrait_alpha))
 
 	for beam in BEAMS:
 		var id: StringName = beam["id"]
