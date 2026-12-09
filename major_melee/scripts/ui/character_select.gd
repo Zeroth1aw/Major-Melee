@@ -92,14 +92,7 @@ func _skills_ok() -> bool:
 # ---------------------------------------------------------------- 构建
 
 func _build() -> void:
-	# 全屏纯黑背景
-	var bg := ColorRect.new()
-	bg.color = Color.BLACK
-	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(bg)
-	UIStyle.full_rect(bg)
-
-	# 根控件自身接收光束区域的鼠标事件
+	# 纯黑背景由 _draw() 自己绘制（子控件会盖住父控件的 _draw 内容）
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	gui_input.connect(_on_board_input)
 
@@ -347,6 +340,8 @@ func _pick_text(id: StringName, side: int) -> String:
 # ---------------------------------------------------------------- 绘制
 
 func _draw() -> void:
+	# 全屏纯黑（父控件自身绘制在子控件之下，所以背景必须画在这里）
+	draw_rect(Rect2(0.0, 0.0, 1280.0, 720.0), Color.BLACK, true)
 	_draw_light()
 
 	for beam in BEAMS:
