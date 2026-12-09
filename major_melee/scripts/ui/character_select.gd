@@ -320,7 +320,7 @@ func _refresh() -> void:
 			_status_label.text = "P1：%s　VS　P2：%s　　双方就绪！" % [d1.display_name, d2.display_name]
 			_status_label.add_theme_color_override("font_color", Color(1.0, 0.9, 0.62))
 	else:
-		_status_label.text = "轮到 P%d 选择专业（点击对应光束）" % GameState.select_turn
+		_status_label.text = "轮到 P%d 选择专业" % GameState.select_turn
 		_status_label.add_theme_color_override("font_color", UIStyle.GOLD)
 
 	_start_button.visible = both_ready if not GameState.networked \
