@@ -122,6 +122,13 @@ func _build() -> void:
 	_inter_rect = Rect2(INTER_POS - Vector2(INTER_SIZE, INTER_SIZE) * 0.6,
 		Vector2(INTER_SIZE, INTER_SIZE) * 1.2)
 
+	# 全屏输入层：悬停/点击判定（先于按钮添加，让按钮的输入优先）
+	var overlay := Control.new()
+	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	overlay.gui_input.connect(_on_overlay_input)
+	add_child(overlay)
+	UIStyle.full_rect(overlay)
+
 	# 顶部状态栏
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 16)
@@ -141,8 +148,10 @@ func _build() -> void:
 
 	_status_label = Label.new()
 	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_status_label.add_theme_font_size_override("font_size", 20)
+	_status_label.add_theme_font_size_override("font_size", 27)
 	_status_label.add_theme_color_override("font_color", UIStyle.GOLD)
+	_status_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	_status_label.add_theme_constant_override("outline_size", 6)
 	_status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(_status_label)
 
@@ -183,12 +192,7 @@ func _build() -> void:
 	UIStyle.style_action_button(_start_button, UIStyle.GOLD, 20, 50.0)
 	footer.add_child(_start_button)
 
-	# 全屏输入层：悬停/点击判定（在 z_index=5 的按钮之下收到事件）
-	var overlay := Control.new()
-	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
-	overlay.gui_input.connect(_on_overlay_input)
-	add_child(overlay)
-	UIStyle.full_rect(overlay)
+
 
 
 func _make_emblem(id: StringName, pos: Vector2, size: float) -> TextureRect:
@@ -212,10 +216,10 @@ func _make_name_label(id: StringName, pos: Vector2) -> Label:
 		text = CharacterDB.get_data(id).display_name
 	label.text = text
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size", 18)
+	label.add_theme_font_size_override("font_size", 24)
 	label.add_theme_color_override("font_color", UIStyle.GOLD)
-	label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
-	label.add_theme_constant_override("outline_size", 4)
+	label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	label.add_theme_constant_override("outline_size", 6)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.custom_minimum_size = Vector2(200.0, 26.0)
 	label.position = pos - Vector2(100.0, 13.0)
