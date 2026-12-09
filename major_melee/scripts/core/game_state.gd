@@ -18,6 +18,9 @@ static var p2_extra_skills: Array[StringName] = []
 ## 选技能界面正在为哪一号位选技能（1 = P1/房主，2 = P2/房客）。
 static var skill_pick_player: int = 1
 
+## 光束选人界面的当前轮次（同屏模式：1 = P1 先选，2 = P2 后选）。
+static var select_turn: int = 1
+
 ## 选专业界面的临时选择（还没点开始对战）。进入战斗时转正到 p1/p2_character。
 ## 联机时同样按房主=p1、房客=p2 存放，两端通过 RPC 同步。
 static var p1_pick: StringName = &""
@@ -35,6 +38,7 @@ static func reset() -> void:
 	p2_pick = &""
 	p1_extra_skills = []
 	p2_extra_skills = []
+	select_turn = 1
 
 
 static func reset_all() -> void:
