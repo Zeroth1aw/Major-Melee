@@ -33,7 +33,7 @@ const EMBLEM_SIZE := 112.0     # 图案显示尺寸（小一些）
 const INTER_POS := Vector2(640.0, 520.0)  # 交叉工程入口（下半屏中央，舞台外屏幕坐标）
 const INTER_SIZE := 110.0
 
-var _beam_layers: Dictionary = {}     # char_id -> TextureRect（从底图抠出的光束图层）
+var _beam_nodes: Dictionary = {}      # char_id -> SelectBeam（程序绘制光束）
 var _emblems: Dictionary = {}         # char_id -> TextureRect
 var _name_labels: Dictionary = {}     # char_id -> Label（悬停显示专业名）
 var _hover_id := &""                  # 当前悬停的专业
@@ -89,27 +89,26 @@ func _build() -> void:
 	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(stage)
 
-	var bg := TextureRect.new()
-	bg.texture = load("res://assets/ui/select/select_bg.png")
-	bg.stretch_mode = TextureRect.STRETCH_SCALE
+	# 纯黑底
+	var bg := ColorRect.new()
+	bg.color = Color.BLACK
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bg.size = Vector2(1280.0, 720.0)
 	stage.add_child(bg)
 
-	# 光束图层（从底图抠出的单束透明贴图，整屏对齐；pivot 在光源 = 位似变换中心）
+	# 程序绘制光束：节点原点 = 光源，缩放即围绕光源的位似变换
 	for beam in BEAMS:
 		var id: StringName = beam["id"]
-		var layer := TextureRect.new()
-		layer.texture = load("res://assets/ui/select/beam_%s.png" % id)
-		layer.stretch_mode = TextureRect.STRETCH_SCALE
-		layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		layer.size = Vector2(1280, 720)
-		layer.pivot_offset = LIGHT_POS
-		stage.add_child(layer)
-		_beam_layers[id] = layer
+		var node := SelectBeam.new()
+		node.position = LIGHT_POS
+		node.deg_min = beam["deg_min"]
+		node.deg_max = beam["deg_max"]
+		node.beam_color = CharacterDB.get_data(id).color
+		stage.add_child(node)
+		_beam_nodes[id] = node
 		# 入场前隐藏：光束缩在光源处、全透明
-		layer.scale = Vector2.ONE * 0.05
-		layer.modulate.a = 0.0
+		node.scale = Vector2.ONE * 0.05
+		node.modulate.a = 0.0
 
 	# 图案（视觉层，输入由全屏 overlay 统一处理）
 	for beam in BEAMS:
@@ -403,12 +402,11 @@ func _pick_text(id: StringName, side: int) -> String:
 func _apply_beam_visual(id: StringName, lit: bool) -> void:
 	if _intro_playing:
 		return
-	var layer: TextureRect = _beam_layers.get(id)
-	if layer != null:
-		var bright := 1.45 if lit else 1.0
-		create_tween().tween_property(layer, "modulate", Color(bright, bright, bright, 1.0), 0.12)
-		var beam_scale := 1.06 if lit else 1.0
-		create_tween().tween_property(layer, "scale", Vector2.ONE * beam_scale, 0.12)
+	var beam_node: SelectBeam = _beam_nodes.get(id)
+	if beam_node != null:
+		beam_node.lit = lit
+		var beam_scale := 1.08 if lit else 1.0
+		create_tween().tween_property(beam_node, "scale", Vector2.ONE * beam_scale, 0.12)
 	var emblem: TextureRect = _emblems.get(id)
 	if emblem != null:
 		var target_scale := 1.3 if lit else 1.0
@@ -431,8 +429,8 @@ func _play_entrance() -> void:
 		var tw := create_tween()
 		tw.tween_interval(delay)
 		tw.tween_callback(func() -> void: AudioManager.play("swing", -10.0))
-		tw.tween_property(_beam_layers[id], "scale", Vector2.ONE, 0.3) 			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		tw.parallel().tween_property(_beam_layers[id], "modulate:a", 1.0, 0.3)
+		tw.tween_property(_beam_nodes[id], "scale", Vector2.ONE, 0.3) 			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(_beam_nodes[id], "modulate:a", 1.0, 0.3)
 
 		# 图标随后弹出
 		var tw2 := create_tween()
