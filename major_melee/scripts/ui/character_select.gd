@@ -68,8 +68,15 @@ func _ready() -> void:
 	_play_entrance()
 
 
+var _rotation_clock := 0.0            # 展示图轮换计时
+
 func _process(delta: float) -> void:
 	_time += delta
+	if _entrance_done:
+		_rotation_clock += delta
+		if _rotation_clock >= 30.0:
+			_rotation_clock = 0.0
+			_toggle_portrait()
 	queue_redraw()
 
 
@@ -215,8 +222,7 @@ func _play_entrance() -> void:
 	tw7.tween_interval(BEAMS.size() * 0.3 + 0.6)
 	tw7.tween_method(func(v: float) -> void: _glow_alpha = v, 1.0, 0.0, 0.6)
 	tw7.tween_callback(func() -> void:
-		_entrance_done = true
-		_start_portrait_rotation())
+		_entrance_done = true)
 
 
 
@@ -271,16 +277,6 @@ func _on_board_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		if hover != &"":
 			_on_beam_clicked(hover)
-
-
-## 入场结束后每 30 秒自动轮换展示图
-func _start_portrait_rotation() -> void:
-	var timer := Timer.new()
-	timer.wait_time = 30.0
-	timer.one_shot = false
-	timer.timeout.connect(_toggle_portrait)
-	add_child(timer)
-	timer.start()
 
 
 func _toggle_portrait() -> void:
