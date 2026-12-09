@@ -35,16 +35,19 @@ var _beam_polys: Dictionary = {}      # char_id -> Polygon2D（高亮光罩）
 var _emblems: Dictionary = {}         # char_id -> TextureRect
 var _name_labels: Dictionary = {}     # char_id -> Label（悬停显示专业名）
 var _hover_id := &""                  # 当前悬停的专业
+var _intro_playing := true             # 入场动画播放中（屏蔽常规视觉刷新）
 var _status_label: Label
 var _start_button: Button
 var _reset_button: Button
 var _inter_rect := Rect2()            # 交叉工程点击区域（界面坐标）
+var _top_bar: HBoxContainer = null
+var _footer_bar: HBoxContainer = null
 
 
 func _ready() -> void:
 	theme = UIStyle.theme()
 	_build()
-	_refresh()
+	_play_entrance()
 
 
 func _my_side() -> int:
@@ -99,6 +102,10 @@ func _build() -> void:
 		poly.color = Color(color.r, color.g, color.b, 0.0)
 		add_child(poly)
 		_beam_polys[id] = poly
+		# 入场前隐藏：光束缩在光源处、全透明
+		poly.scale = Vector2.ONE * 0.05
+		poly.position = LIGHT_POS * 0.95
+		poly.color.a = 0.0
 
 	# 图案（视觉层，输入由全屏 overlay 统一处理）
 	for beam in BEAMS:
@@ -107,6 +114,10 @@ func _build() -> void:
 		var pos := LIGHT_POS + Vector2(sin(mid), -cos(mid)) * EMBLEM_RADIUS
 		_emblems[id] = _make_emblem(id, pos, EMBLEM_SIZE)
 	_emblems[INTERDISCIPLINARY] = _make_emblem(INTERDISCIPLINARY, INTER_POS, INTER_SIZE)
+	for id in _emblems:
+		var emblem: TextureRect = _emblems[id]
+		emblem.modulate.a = 0.0
+		emblem.scale = Vector2.ONE * 0.3
 	for beam in BEAMS:
 		_name_labels[beam["id"]] = _make_name_label(
 			beam["id"], _emblems[beam["id"]].position + Vector2(EMBLEM_SIZE / 2.0, EMBLEM_SIZE * 0.62))
@@ -121,6 +132,8 @@ func _build() -> void:
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 16)
 	top.z_index = 5
+	top.modulate.a = 0.0
+	_top_bar = top
 	add_child(top)
 	UIStyle.full_rect(top)
 
@@ -155,6 +168,8 @@ func _build() -> void:
 	footer.offset_bottom = -20.0
 	footer.offset_right = -20.0
 	footer.z_index = 5
+	footer.modulate.a = 0.0
+	_footer_bar = footer
 	add_child(footer)
 
 	_reset_button = Button.new()
@@ -363,6 +378,8 @@ func _pick_text(id: StringName, side: int) -> String:
 
 ## 光束高亮/放大 + 图案放大 + 名称显示（带渐变动画）
 func _apply_beam_visual(id: StringName, lit: bool) -> void:
+	if _intro_playing:
+		return
 	var poly: Polygon2D = _beam_polys.get(id)
 	if poly != null:
 		var alpha := 0.28 if lit else 0.0
@@ -378,6 +395,55 @@ func _apply_beam_visual(id: StringName, lit: bool) -> void:
 	var label: Label = _name_labels.get(id)
 	if label != null:
 		label.visible = lit
+
+
+## 入场动画：从全黑开始，光束按从左到右的顺序从光源射出，随后图标弹出。
+func _play_entrance() -> void:
+	_intro_playing = true
+	var interval := 0.3
+	for i in BEAMS.size():
+		var beam: Dictionary = BEAMS[i]
+		var id: StringName = beam["id"]
+		var delay := i * interval
+
+		# 光束从光源射出
+		var tw := create_tween()
+		tw.tween_interval(delay)
+		tw.tween_callback(func() -> void: AudioManager.play("swing", -10.0))
+		tw.tween_property(_beam_polys[id], "scale", Vector2.ONE, 0.3) 			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(_beam_polys[id], "position", Vector2.ZERO, 0.3) 			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(_beam_polys[id], "color:a", 0.18, 0.3)
+
+		# 图标随后弹出
+		var tw2 := create_tween()
+		tw2.tween_interval(delay + 0.18)
+		tw2.tween_callback(func() -> void: AudioManager.play("hover"))
+		tw2.tween_property(_emblems[id], "modulate:a", 1.0, 0.18)
+		tw2.parallel().tween_property(_emblems[id], "scale", Vector2.ONE, 0.26) 			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+	# 名称标签在各自图标出现后即可用
+	for id in _name_labels:
+		_name_labels[id].visible = false
+
+	# 交叉工程入口最后出现
+	var tw3 := create_tween()
+	tw3.tween_interval(BEAMS.size() * interval + 0.1)
+	tw3.tween_callback(func() -> void: AudioManager.play("hover"))
+	tw3.tween_property(_emblems[INTERDISCIPLINARY], "modulate:a", 1.0, 0.2)
+	tw3.parallel().tween_property(_emblems[INTERDISCIPLINARY], "scale", Vector2.ONE, 0.26) 		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+	# 状态栏与按钮最后淡入，然后交还给常规视觉刷新
+	var tw4 := create_tween()
+	tw4.tween_interval(BEAMS.size() * interval + 0.35)
+	tw4.tween_callback(func() -> void:
+		_intro_playing = false
+		for id in _name_labels:
+			_name_labels[id].visible = false
+		_refresh())
+	if _top_bar != null:
+		tw4.tween_property(_top_bar, "modulate:a", 1.0, 0.3)
+	if _footer_bar != null:
+		tw4.parallel().tween_property(_footer_bar, "modulate:a", 1.0, 0.3)
 
 
 # ---------------------------------------------------------------- 按钮
