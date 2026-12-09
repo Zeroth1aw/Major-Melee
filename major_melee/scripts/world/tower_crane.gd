@@ -18,6 +18,9 @@ const HEIGHT := 260.0            # 塔身高度
 const MAX_HP := 80.0             # 塔吊血量
 const ARM_LENGTH := 190.0        # 吊臂长度
 const COUNTER_LENGTH := 55.0     # 平衡臂长度
+const ARM_CENTER_ANGLE := -PI / 4    # 吊臂摆动中心角（右上方 45°）
+const ARM_SWING_RANGE := PI / 6      # 吊臂左右摆动幅度（±30°）
+const ARM_SWING_SPEED := 0.9         # 吊臂摆动速度（弧度/秒，往复）
 const CHAIN_LENGTH := 220.0      # 抓钩静止时铁链长度（摆动半径）
 const HOOK_RETRACT_LEN := 42.0   # 抓人回收的终点：钩子收到吊臂端点下方
 const HOOK_SPEED := 900.0        # 抓钩伸出/收回速度（像素/秒）
@@ -26,7 +29,7 @@ const HOOK_RELAUNCH_CD := 1.0    # 收回后再次发射的间隔
 const GROUND_Y := 640.0          # 地面高度
 const WALL_LEFT := 40.0
 const WALL_RIGHT := 1240.0
-const ARM_ROTATE_SPEED := 0.75   # 吊臂转动速度（弧度/秒）
+const ARM_ROTATE_SPEED := 0.75   # （已废弃）整圈旋转速度，保留避免外部引用报错
 const SWING_AMPLITUDE := 0.6     # 抓钩左右甩动幅度（弧度）
 const SWING_SPEED := 2.4         # 抓钩甩动速度
 const CARRY_STUN := 4.0          # 被抓期间的眩晕时长（放下时提前解除）
@@ -77,7 +80,8 @@ func _physics_process(delta: float) -> void:
 		return
 
 	_time += delta
-	_arm_angle += ARM_ROTATE_SPEED * delta
+	# 吊臂不整圈旋转：绕中心角小幅左右往复摆动
+	_arm_angle = ARM_CENTER_ANGLE + sin(_time * ARM_SWING_SPEED) * ARM_SWING_RANGE
 	_relaunch_cd = maxf(_relaunch_cd - delta, 0.0)
 
 	# 20 秒自动寿命：到期后自动倒塌，但不会让角色摔伤
