@@ -350,20 +350,28 @@ func _is_ipv4(addr: String) -> bool:
 	return true
 
 
+## 是否为无线网卡（Windows：WLAN；部分系统叫 Wi-Fi / 无线网络连接）
+func _is_wlan(name: String) -> bool:
+	var lower := name.to_lower()
+	return lower.contains("wlan") or lower.contains("wi-fi") or lower.contains("wifi") 			or lower.contains("无线")
+
+
 func _local_ips() -> Array:
-	# 先按网卡收集，保持 interfaces 里的顺序（物理网卡一般排最前）
+	# 只显示无线网卡（WLAN）的 IPv4；没有无线网卡时回退到全部 IPv4，保证房间仍可用
 	var result: Array = []
 	var seen := {}
 	for info in IP.get_local_interfaces():
+		var adapter := String(info["name"])
 		for addr in info["addresses"]:
+			var addr_text := String(addr)
+			if _is_ipv4(addr_text) and not seen.has(addr_text) and _is_wlan(adapter):
+				seen[addr_text] = true
+				result.append({"ip": addr_text, "name": adapter})
+	if result.is_empty():
+		# 没有无线网卡（比如插网线）：回退显示全部 IPv4，保证房间仍可用
+		for addr in IP.get_local_addresses():
 			var addr_text := String(addr)
 			if _is_ipv4(addr_text) and not seen.has(addr_text):
 				seen[addr_text] = true
-				result.append({"ip": addr_text, "name": String(info["name"])})
-	# 兜底：某些平台 get_local_interfaces() 拿不全时再扫一遍地址池
-	for addr in IP.get_local_addresses():
-		var addr_text := String(addr)
-		if _is_ipv4(addr_text) and not seen.has(addr_text):
-			seen[addr_text] = true
-			result.append({"ip": addr_text, "name": "未知网卡"})
+				result.append({"ip": addr_text, "name": "网络"})
 	return result
