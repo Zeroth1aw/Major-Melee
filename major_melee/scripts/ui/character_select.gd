@@ -440,10 +440,10 @@ func _draw() -> void:
 	if inter_alpha > 0.0:
 		var rect := _inter_rect().grow(-6.0)
 		var lit := _hover_id == INTERDISCIPLINARY
-		var border := Color(0.9, 0.75, 1.0, 0.55 * inter_alpha) if lit \
-				else Color(0.6, 0.55, 0.8, 0.38 * inter_alpha)
-		var fill := Color(0.55, 0.4, 0.85, 0.14 * inter_alpha) if lit \
-				else Color(0.35, 0.3, 0.55, 0.09 * inter_alpha)
+		var border := Color(0.9, 0.75, 1.0, 1.0 * inter_alpha) if lit \
+				else Color(0.6, 0.55, 0.8, 0.9 * inter_alpha)
+		var fill := Color(0.55, 0.4, 0.85, 0.35 * inter_alpha) if lit \
+				else Color(0.35, 0.3, 0.55, 0.22 * inter_alpha)
 		draw_rect(rect, fill, true)
 		draw_rect(rect, border, false, 2.0)
 		var font := ThemeDB.fallback_font
