@@ -362,8 +362,8 @@ func _draw() -> void:
 
 	# 真人照片：三角贴合土木/海洋光束之间的空隙
 	if _portrait != null and _portrait_alpha > 0.0:
-		draw_texture_rect(_portrait,
-			Rect2(640.0 - 186.0, 54.0, 372.0, 432.0), false,
+		# 整屏贴图（梯形已烘焙在贴图内，边缘与两束内边线 ±10° 精确对齐）
+		draw_texture_rect(_portrait, Rect2(0.0, 0.0, 1280.0, 720.0), false,
 			Color(1, 1, 1, _portrait_alpha))
 
 	for beam in BEAMS:
