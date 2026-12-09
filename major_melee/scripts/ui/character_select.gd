@@ -49,6 +49,19 @@ func _get_pick(player: int) -> StringName:
 	return GameState.p1_pick if player == 1 else GameState.p2_pick
 
 
+## 某号位是否需要选技能（只有选了交叉工程才需要）。
+func _needs_skills(player: int) -> bool:
+	return _get_pick(player) == INTERDISCIPLINARY
+
+
+## 开局前的技能校验：只有选了交叉工程的一侧必须选好 3 个技能。
+func _skills_ok() -> bool:
+	for player in [1, 2]:
+		if _needs_skills(player) and not GameState.extra_skills_ready(player):
+			return false
+	return true
+
+
 func _set_pick(player: int, id: StringName) -> void:
 	if player == 1:
 		GameState.p1_pick = id
@@ -236,7 +249,7 @@ func _refresh() -> void:
 	var ready: bool = _get_pick(1) != &"" and _get_pick(2) != &""
 	_start_button.visible = ready
 	if ready:
-		var blocked := not GameState.extra_skills_ready(1) or not GameState.extra_skills_ready(2)
+		var blocked := not _skills_ok()
 		_start_button.disabled = blocked
 		if blocked:
 			_status_label.text = "交叉工程还没选技能，点它的卡片去选技能"
@@ -260,7 +273,7 @@ func _refresh() -> void:
 func _on_start_pressed() -> void:
 	if _get_pick(1) == &"" or _get_pick(2) == &"":
 		return
-	if not GameState.extra_skills_ready(1) or not GameState.extra_skills_ready(2):
+	if not _skills_ok():
 		return
 	_enter_match()
 
@@ -432,7 +445,7 @@ func _refresh_lan() -> void:
 		_net_remote_label.text = "对方：%s%s" % [remote_data.display_name, suffix]
 
 	var both_ready: bool = my != &"" and remote != &""
-	var skills_ok: bool = GameState.extra_skills_ready(1) and GameState.extra_skills_ready(2)
+	var skills_ok := _skills_ok()
 	if not NetworkManager.is_online():
 		_net_status_label.text = "连接已断开"
 		_net_start_button.visible = false
@@ -454,7 +467,7 @@ func _on_net_start_pressed() -> void:
 	if not NetworkManager.is_server():
 		return
 	var both_ready: bool = _get_pick(1) != &"" and _get_pick(2) != &""
-	if not both_ready or not GameState.extra_skills_ready(1) or not GameState.extra_skills_ready(2):
+	if not both_ready or not _skills_ok():
 		return
 	_net_start.rpc()
 
