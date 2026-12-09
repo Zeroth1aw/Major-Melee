@@ -26,9 +26,11 @@ const BEAMS := [
 	{"id": &"traffic", "deg_min": 48.0, "deg_max": 87.0, "color": Color(1.0, 0.3, 0.3)},
 ]
 
+const STAGE_SCALE := 0.62      # 光束构图整体缩放（占上半屏）
+const STAGE_POS := Vector2((1280.0 - 1280.0 * STAGE_SCALE) / 2.0, 0.0)
 const EMBLEM_RADIUS := 470.0   # 图案距光源的距离（更靠外，处在光束内部）
 const EMBLEM_SIZE := 112.0     # 图案显示尺寸（小一些）
-const INTER_POS := Vector2(644.0, 662.0)  # 交叉工程入口（光源正下方）
+const INTER_POS := Vector2(640.0, 520.0)  # 交叉工程入口（下半屏中央，舞台外屏幕坐标）
 const INTER_SIZE := 110.0
 
 var _beam_layers: Dictionary = {}     # char_id -> TextureRect（从底图抠出的光束图层）
@@ -79,12 +81,20 @@ func _skills_ok() -> bool:
 # ---------------------------------------------------------------- 界面构建
 
 func _build() -> void:
+	# 舞台：光束构图整体缩小到上半屏（舞台内仍是 1280x720 设计坐标）
+	var stage := Control.new()
+	stage.position = STAGE_POS
+	stage.scale = Vector2.ONE * STAGE_SCALE
+	stage.size = Vector2(1280.0, 720.0)
+	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(stage)
+
 	var bg := TextureRect.new()
 	bg.texture = load("res://assets/ui/select/select_bg.png")
-	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	bg.stretch_mode = TextureRect.STRETCH_SCALE
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(bg)
-	UIStyle.full_rect(bg)
+	bg.size = Vector2(1280.0, 720.0)
+	stage.add_child(bg)
 
 	# 光束图层（从底图抠出的单束透明贴图，整屏对齐；pivot 在光源 = 位似变换中心）
 	for beam in BEAMS:
@@ -95,7 +105,7 @@ func _build() -> void:
 		layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		layer.size = Vector2(1280, 720)
 		layer.pivot_offset = LIGHT_POS
-		add_child(layer)
+		stage.add_child(layer)
 		_beam_layers[id] = layer
 		# 入场前隐藏：光束缩在光源处、全透明
 		layer.scale = Vector2.ONE * 0.05
@@ -106,7 +116,7 @@ func _build() -> void:
 		var id: StringName = beam["id"]
 		var mid: float = deg_to_rad((beam["deg_min"] + beam["deg_max"]) / 2.0)
 		var pos := LIGHT_POS + Vector2(sin(mid), -cos(mid)) * EMBLEM_RADIUS
-		_emblems[id] = _make_emblem(id, pos, EMBLEM_SIZE)
+		_emblems[id] = _make_emblem(id, pos, EMBLEM_SIZE, stage)
 	_emblems[INTERDISCIPLINARY] = _make_emblem(INTERDISCIPLINARY, INTER_POS, INTER_SIZE)
 	for id in _emblems:
 		var emblem: TextureRect = _emblems[id]
@@ -114,7 +124,7 @@ func _build() -> void:
 		emblem.scale = Vector2.ONE * 0.3
 	for beam in BEAMS:
 		_name_labels[beam["id"]] = _make_name_label(
-			beam["id"], _emblems[beam["id"]].position + Vector2(EMBLEM_SIZE / 2.0, EMBLEM_SIZE * 0.62))
+			beam["id"], _emblems[beam["id"]].position + Vector2(EMBLEM_SIZE / 2.0, EMBLEM_SIZE * 0.62), stage)
 	_name_labels[INTERDISCIPLINARY] = _make_name_label(
 		INTERDISCIPLINARY, INTER_POS + Vector2(0.0, INTER_SIZE * 0.72))
 
@@ -124,6 +134,7 @@ func _build() -> void:
 
 	# 全屏输入层：悬停/点击判定（先于按钮添加，让按钮的输入优先）
 	var overlay := Control.new()
+	overlay.name = "Overlay"
 	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	overlay.gui_input.connect(_on_overlay_input)
 	add_child(overlay)
@@ -199,7 +210,7 @@ func _build() -> void:
 
 
 
-func _make_emblem(id: StringName, pos: Vector2, size: float) -> TextureRect:
+func _make_emblem(id: StringName, pos: Vector2, size: float, parent: Node = null) -> TextureRect:
 	var tex := TextureRect.new()
 	tex.texture = load("res://assets/ui/select/emblem_%s.png" % id)
 	tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -209,11 +220,14 @@ func _make_emblem(id: StringName, pos: Vector2, size: float) -> TextureRect:
 	tex.position = pos - Vector2(size, size) * 0.5
 	tex.pivot_offset = Vector2(size, size) * 0.5
 	tex.scale = Vector2.ONE
-	add_child(tex)
+	if parent != null:
+		parent.add_child(tex)
+	else:
+		add_child(tex)
 	return tex
 
 
-func _make_name_label(id: StringName, pos: Vector2) -> Label:
+func _make_name_label(id: StringName, pos: Vector2, parent: Node = null) -> Label:
 	var label := Label.new()
 	var text := "交叉工程"
 	if id != INTERDISCIPLINARY:
@@ -229,7 +243,10 @@ func _make_name_label(id: StringName, pos: Vector2) -> Label:
 	label.position = pos - Vector2(100.0, 13.0)
 	label.visible = false
 	label.z_index = 4
-	add_child(label)
+	if parent != null:
+		parent.add_child(label)
+	else:
+		add_child(label)
 	return label
 
 
@@ -250,7 +267,10 @@ func _beam_at(pos: Vector2) -> StringName:
 	return &""
 
 
+var _debug_overlay_events := 0   # [临时诊断]
+
 func _on_overlay_input(event: InputEvent) -> void:
+	_debug_overlay_events += 1
 	var mouse := event as InputEventMouse
 	if mouse == null:
 		return
@@ -259,7 +279,8 @@ func _on_overlay_input(event: InputEvent) -> void:
 	if _inter_rect.has_point(pos):
 		hover = INTERDISCIPLINARY
 	else:
-		hover = _beam_at(pos)
+		# 屏幕坐标 → 舞台坐标（光束判定都在舞台坐标系里做）
+		hover = _beam_at((pos - STAGE_POS) / STAGE_SCALE)
 	if hover != _hover_id:
 		_hover_id = hover
 		if hover != &"":
