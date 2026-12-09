@@ -122,7 +122,7 @@ func _build() -> void:
 
 	for entry in _local_ips():
 		var ip_button := Button.new()
-		ip_button.text = "%s　·　%s" % [entry["ip"], entry["name"]]
+		ip_button.text = "%s　·　%s（%s）" % [entry["ip"], entry["name"], entry["kind"]]
 		ip_button.focus_mode = Control.FOCUS_NONE
 		ip_button.custom_minimum_size = Vector2(380.0, 36.0)
 		ip_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -350,6 +350,18 @@ func _is_ipv4(addr: String) -> bool:
 	return true
 
 
+## 地址类型标注：RFC1918 私有段 = 内网（热点/路由器/ZeroTier），其余 = 公网
+func _addr_kind(addr: String) -> String:
+	var parts := addr.split(".", false)
+	if parts.size() != 4:
+		return ""
+	var a := int(parts[0])
+	var b := int(parts[1])
+	if a == 10 or (a == 172 and b >= 16 and b <= 31) or (a == 192 and b == 168):
+		return "内网"
+	return "公网"
+
+
 ## 是否为无线网卡（Windows：WLAN；部分系统叫 Wi-Fi / 无线网络连接）
 func _is_wlan(name: String) -> bool:
 	var lower := name.to_lower()
@@ -366,12 +378,16 @@ func _local_ips() -> Array:
 			var addr_text := String(addr)
 			if _is_ipv4(addr_text) and not seen.has(addr_text) and _is_wlan(adapter):
 				seen[addr_text] = true
-				result.append({"ip": addr_text, "name": adapter})
+				result.append({
+					"ip": addr_text,
+					"name": adapter,
+					"kind": _addr_kind(addr_text),
+				})
 	if result.is_empty():
 		# 没有无线网卡（比如插网线）：回退显示全部 IPv4，保证房间仍可用
 		for addr in IP.get_local_addresses():
 			var addr_text := String(addr)
 			if _is_ipv4(addr_text) and not seen.has(addr_text):
 				seen[addr_text] = true
-				result.append({"ip": addr_text, "name": "网络"})
+				result.append({"ip": addr_text, "name": "网络", "kind": _addr_kind(addr_text)})
 	return result
