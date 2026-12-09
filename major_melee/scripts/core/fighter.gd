@@ -554,6 +554,10 @@ func request_jump() -> void:
 
 
 func request_attack() -> void:
+	# 坐在塔吊上：普攻键 = 发射抓钩（黄金矿工式）
+	if _crane_mounted and _crane != null and is_instance_valid(_crane):
+		_crane.try_launch_hook()
+		return
 	if _can_act():
 		if _phantom:
 			_exit_phantom()
@@ -758,6 +762,16 @@ func on_crane_collapsing(crane: TowerCrane, timed := false) -> void:
 	_skill_cooldowns[2] = _skill_total(2)
 	cooldown_changed.emit(2, _skill_cooldowns[2], _skill_total(2))
 	_set_state(State.FALL)
+
+
+## 抓钩/塔吊把角色从高处放下时挂起摔落伤害，落地时结算（take_true_damage）
+func queue_fall_damage(amount: float) -> void:
+	_pending_fall_damage = amount
+
+
+## 提前解除眩晕（抓钩放下敌人时调用）
+func clear_stun() -> void:
+	_stun_time = 0.0
 
 
 # ============================================================================
