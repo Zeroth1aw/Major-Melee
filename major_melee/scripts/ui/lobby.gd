@@ -330,18 +330,40 @@ func _process(_delta: float) -> void:
 
 ## 本机 IPv4 地址列表，每项带网卡名标注（房客填其中一个即可）。
 ## 用 get_local_interfaces() 把地址和网卡名对上，方便辨认该发哪个给房客。
+## 严格校验是否为可用的 IPv4 地址：
+## 4 段纯数字点分十进制（拒绝 IPv6 / 带作用域后缀的地址），
+## 且排除回环 127.* 和没用的链路本地 169.254.*。
+func _is_ipv4(addr: String) -> bool:
+	var parts := addr.split(".", false)
+	if parts.size() != 4:
+		return false
+	for part in parts:
+		if part.is_empty() or part.length() > 3:
+			return false
+		if not part.is_valid_int():
+			return false
+		var octet := int(part)
+		if octet < 0 or octet > 255:
+			return false
+	if addr.begins_with("127.") or addr.begins_with("169.254."):
+		return false
+	return true
+
+
 func _local_ips() -> Array:
 	# 先按网卡收集，保持 interfaces 里的顺序（物理网卡一般排最前）
 	var result: Array = []
 	var seen := {}
 	for info in IP.get_local_interfaces():
 		for addr in info["addresses"]:
-			if addr.contains(".") and not addr.contains(":") and not addr.begins_with("127.") and not seen.has(addr):
-				seen[addr] = true
-				result.append({"ip": addr, "name": String(info["name"])})
+			var addr_text := String(addr)
+			if _is_ipv4(addr_text) and not seen.has(addr_text):
+				seen[addr_text] = true
+				result.append({"ip": addr_text, "name": String(info["name"])})
 	# 兜底：某些平台 get_local_interfaces() 拿不全时再扫一遍地址池
 	for addr in IP.get_local_addresses():
-		if addr.contains(".") and not addr.contains(":") and not addr.begins_with("127.") and not seen.has(addr):
-			seen[addr] = true
-			result.append({"ip": addr, "name": "未知网卡"})
+		var addr_text := String(addr)
+		if _is_ipv4(addr_text) and not seen.has(addr_text):
+			seen[addr_text] = true
+			result.append({"ip": addr_text, "name": "未知网卡"})
 	return result
