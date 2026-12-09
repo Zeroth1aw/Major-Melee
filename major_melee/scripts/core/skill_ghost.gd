@@ -31,6 +31,14 @@ func _process(_delta: float) -> void:
 	var slot := _fighter.get_skill_cast_slot()
 	var active: bool = slot >= 0 and slot < 3 \
 		and (_fighter.state == Fighter.State.SKILL or _fighter.state == Fighter.State.OPERATE)
+	# 交通 J 红灯：效果持续 3.5 秒而施法状态只有零点几秒，
+	# 红灯生效期间保持原角色的举灯幽灵（交通视觉层会自己强制 skill_j 姿势）
+	var red_slot := _find_slot(&"traffic_0")
+	var red_ghost := false
+	if not active and red_slot >= 0 and _fighter.is_red_light_active():
+		slot = red_slot
+		active = true
+		red_ghost = true
 	if not active:
 		visible = false
 		_last_state = -1
@@ -50,11 +58,20 @@ func _process(_delta: float) -> void:
 		_last_facing = _fighter.facing
 		if layer.has_method("set_facing"):
 			layer.set_facing(_fighter.facing)
-	if _last_state != int(_fighter.state):
+	# 动画只在施法/锁定状态切换时触发；红灯幽灵由交通视觉层自己维持举灯姿势
+	if not red_ghost and _last_state != int(_fighter.state):
 		_last_state = int(_fighter.state)
 		var anim := OPERATE_ANIM if _fighter.state == Fighter.State.OPERATE else SKILL_ANIM
 		if layer.has_method("play_anim"):
 			layer.play_anim(anim)
+
+
+## 找出某个技能键（如 traffic_0）所在的槽位；没有返回 -1。
+func _find_slot(key: StringName) -> int:
+	for i in _keys.size():
+		if _keys[i] == key:
+			return i
+	return -1
 
 
 ## 惰性创建某个槽位对应原角色的视觉层（只创建用到的）。

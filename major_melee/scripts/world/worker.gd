@@ -5,7 +5,7 @@ extends Node2D
 ## 规则：
 ##   - 自己寻找最近的敌人，走过去近战攻击（有攻击间隔）
 ##   - 有血量，会被对手的近战打掉
-##   - 存在时间到了就消失（哪怕还活着）
+##   - 成功命中 2 次或存在时间到了就消失
 
 const MAX_HP := 30.0
 const MOVE_SPEED := 150.0
@@ -30,6 +30,8 @@ var _time := 0.0
 var _hit_flash := 0.0
 var _walk := 0.0
 var _facing := 1
+var _hits_landed := 0          # 成功攻击次数，达到 MAX_HITS 就撤
+const MAX_HITS := 2
 
 var _sprite: AnimatedSprite2D
 
@@ -88,6 +90,10 @@ func _process(delta: float) -> void:
 			target.set_meta("no_hitstun_damage", true)
 			target.take_damage(DAMAGE, owner_fighter, Vector2(signf(dx) * 40.0, 0.0), false)
 			target.remove_meta("no_hitstun_damage")
+			_hits_landed += 1
+			if _hits_landed >= MAX_HITS:
+				queue_free()  # 打满两次就撤
+				return
 	else:
 		_walk += delta * 2.0
 
