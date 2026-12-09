@@ -20,6 +20,9 @@ const LEAN_ATTACK := 0.16          # 普攻前倾
 const LEAN_HIT := -0.22            # 受击后仰
 const DEAD_ANGLE := -PI * 0.5      # 死亡倒地
 
+## 声明本视觉层自己处理死亡倒地姿势，Fighter 不再额外旋转（避免叠加）
+var handles_death_pose := true
+
 # 卷尺（模型生成的贴图）：握柄在左端外壳，尺带向右延伸。
 # 三帧锚点对应攻击帧里右手的位置（世界坐标，脚底为原点），尺带朝向由角度控制。
 const TAPE_WINDUP_PIVOT := Vector2(-32.0, -82.0)

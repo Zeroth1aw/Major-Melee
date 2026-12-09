@@ -159,6 +159,8 @@ const L_CHARGE_START := 30.0      # 开局自带充能
 var _l_charge := L_CHARGE_START
 var _l_hint_time := 0.0           # 「充能不足」头顶提示剩余时间
 var _was_on_floor := true         # 上一帧是否在地面（落地音效用）
+var _death_visual: Node = null    # 死亡时被放倒的视觉层（重置时恢复）
+var _death_rotation := 0.0        # 放倒前的原始旋转
 var _extra_skill_keys: Array[StringName] = []  # 交叉工程的技能选择（原角色id_槽位），空 = 非交叉工程或未选
 var _skill_ghost: SkillGhost = null            # 交叉工程施法时的原角色幽灵视觉层
 var _hitstun := 0.0
@@ -782,6 +784,24 @@ func queue_fall_damage(amount: float) -> void:
 ## 提前解除眩晕（抓钩放下敌人时调用）
 func clear_stun() -> void:
 	_stun_time = 0.0
+
+
+## 死亡姿势：把视觉层放倒在地（待机动画趴在地上）。
+## 视觉层声明了 handles_death_pose = true 的（工程管理自带倒地旋转）跳过。
+func _apply_death_pose() -> void:
+	var v := _active_visual()
+	if v == null or v.get("handles_death_pose") == true:
+		return
+	_death_visual = v
+	_death_rotation = v.rotation
+	v.rotation = -PI / 2.0 * facing   # 头朝背后方向倒下
+
+
+func _clear_death_pose() -> void:
+	if _death_visual != null and is_instance_valid(_death_visual):
+		_death_visual.rotation = _death_rotation
+	_death_visual = null
+	_death_rotation = 0.0
 
 
 # ============================================================================
@@ -1665,12 +1685,14 @@ func _die() -> void:
 	_stun_shot = false
 	_set_state(State.DEAD)
 	died.emit(self)
+	_apply_death_pose()
 
 
 ## 回合重置：回到出生点、满血、清冷却、增益与 BUG
 func reset_round() -> void:
 	if data == null:
 		return
+	_clear_death_pose()
 	is_dead = false
 	global_position = _spawn_position
 	velocity = Vector2.ZERO
