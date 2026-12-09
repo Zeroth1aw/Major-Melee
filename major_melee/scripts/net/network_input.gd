@@ -36,7 +36,9 @@ func _physics_process(_delta: float) -> void:
 		_fighter.set_blocking(false)
 		return
 
-	var prefix := "p%d_" % player_index
+	# 联机时本地玩家（无论房主还是房客）统一读 P1 键位（WASD / U / J / K / L），
+	# 同屏本地模式保持 P1/P2 各自键位不变。
+	var prefix := "p1_" if _is_online else "p%d_" % player_index
 	var axis := Input.get_axis(prefix + "left", prefix + "right")
 	var attack_pressed := Input.is_action_just_pressed(prefix + "attack")
 	var block_held := Input.is_action_pressed(prefix + "block")
