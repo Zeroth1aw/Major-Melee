@@ -65,6 +65,7 @@ func _apply_selection() -> void:
 	_fighters[1].setup_character(p2_id)
 
 
+
 func _process(delta: float) -> void:
 	if not _round_over or _result_timer <= 0.0:
 		return

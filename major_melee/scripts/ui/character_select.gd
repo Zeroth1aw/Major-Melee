@@ -3,15 +3,19 @@ extends Control
 ## - 同屏（GameState.networked == false）：左右两栏 P1 / P2 各自选，选完即开。
 ## - 局域网（GameState.networked == true）：各自选一个专业并同步给对方；
 ##   双方都选好后，房主点「开始对战」，两端同时进入对战。
+##
+## 选择持久化在 GameState.p1_pick / p2_pick（联机按房主=p1、房客=p2），
+## 从选技能界面返回后能恢复；进入战斗时才转正到 p1/p2_character。
+## 选了交叉工程会先跳到选技能界面（J/K/L 各选一个原版技能）。
 
 const UIStyle = preload("res://scripts/ui/ui_style.gd")
 const GameState = preload("res://scripts/core/game_state.gd")
+const INTERDISCIPLINARY := &"interdisciplinary"
 
 const P1_COLOR := Color("#7cc4ff")
 const P2_COLOR := Color("#ffb070")  # P2 强调色
 
 # --- 同屏模式状态 ---
-var _selected: Dictionary = {1: &"", 2: &""}
 var _cards: Dictionary = {1: {}, 2: {}}
 var _pick_labels: Dictionary = {}
 var _status_label: Label
@@ -23,19 +27,33 @@ var _net_pick_label: Label
 var _net_remote_label: Label
 var _net_status_label: Label
 var _net_start_button: Button
-var _my_pick: StringName = &""
-var _remote_pick: StringName = &""
 
 
 func _ready() -> void:
 	theme = UIStyle.theme()
-	GameState.reset()
 	if GameState.networked:
 		_build_lan()
 		_refresh_lan()
+		_sync_my_side()  # 从选技能界面返回 / 刚连接上时，把我的选择同步给对方
 	else:
 		_build_local()
 		_refresh()
+
+
+## 我在联机里的号位：房主 = 1，房客 = 2。
+func _my_side() -> int:
+	return 1 if NetworkManager.is_server() else 2
+
+
+func _get_pick(player: int) -> StringName:
+	return GameState.p1_pick if player == 1 else GameState.p2_pick
+
+
+func _set_pick(player: int, id: StringName) -> void:
+	if player == 1:
+		GameState.p1_pick = id
+	else:
+		GameState.p2_pick = id
 
 
 # ---------------------------------------------------------------- 同屏模式
@@ -175,16 +193,25 @@ func _make_player_panel(player: int) -> PanelContainer:
 
 
 func _on_card_pressed(player: int, id: StringName) -> void:
-	_selected[player] = id
+	var previous := _get_pick(player)
+	_set_pick(player, id)
+	if previous != id:
+		# 换角色时清掉该号位的交叉工程技能
+		GameState.set_extra_skills(player, [] as Array[StringName])
+	if id == INTERDISCIPLINARY:
+		# 进入第二个界面：选三个技能（选完会回到本界面）
+		GameState.skill_pick_player = player
+		get_tree().change_scene_to_file("res://scenes/skill_select.tscn")
+		return
 	_refresh()
 
 
 func _refresh() -> void:
 	for player in [1, 2]:
-		var chosen: StringName = _selected[player]
+		var chosen := _get_pick(player)
 		for data in CharacterDB.get_all():
 			var card: Button = _cards[player][data.id]
-			var selected := chosen == data.id
+			var selected: bool = chosen == data.id
 			card.text = ("▶ " if selected else "　") + "%s　·　%s" % [
 				data.display_name, data.weapon_name
 			]
@@ -194,34 +221,48 @@ func _refresh() -> void:
 		if chosen == &"":
 			pick.text = "尚未选择"
 			pick.add_theme_color_override("font_color", UIStyle.MUTED_COLOR)
+		elif chosen == INTERDISCIPLINARY:
+			if GameState.extra_skills_ready(player):
+				pick.text = "已选择：交叉工程（技能已选好）"
+				pick.add_theme_color_override("font_color", CharacterDB.get_data(chosen).color)
+			else:
+				pick.text = "已选择：交叉工程（还没选技能！）"
+				pick.add_theme_color_override("font_color", Color(1.0, 0.6, 0.4))
 		else:
 			var data := CharacterDB.get_data(chosen)
 			pick.text = "已选择：%s" % data.display_name
 			pick.add_theme_color_override("font_color", data.color)
 
-	var ready: bool = _selected[1] != &"" and _selected[2] != &""
+	var ready: bool = _get_pick(1) != &"" and _get_pick(2) != &""
 	_start_button.visible = ready
 	if ready:
-		var d1 := CharacterDB.get_data(_selected[1])
-		var d2 := CharacterDB.get_data(_selected[2])
-		_status_label.text = "%s　VS　%s　　双方就绪，点击开始对战" % [d1.display_name, d2.display_name]
-		_status_label.add_theme_color_override("font_color", Color(1.0, 0.9, 0.62))
+		var blocked := not GameState.extra_skills_ready(1) or not GameState.extra_skills_ready(2)
+		_start_button.disabled = blocked
+		if blocked:
+			_status_label.text = "交叉工程还没选技能，点它的卡片去选技能"
+			_status_label.add_theme_color_override("font_color", Color(1.0, 0.6, 0.4))
+		else:
+			var d1 := CharacterDB.get_data(_get_pick(1))
+			var d2 := CharacterDB.get_data(_get_pick(2))
+			_status_label.text = "%s　VS　%s　　双方就绪，点击开始对战" % [d1.display_name, d2.display_name]
+			_status_label.add_theme_color_override("font_color", Color(1.0, 0.9, 0.62))
 	else:
+		_start_button.disabled = false
 		var missing := PackedStringArray()
-		if _selected[1] == &"":
+		if _get_pick(1) == &"":
 			missing.append("P1")
-		if _selected[2] == &"":
+		if _get_pick(2) == &"":
 			missing.append("P2")
 		_status_label.text = "等待 %s 选择专业" % "、".join(missing)
 		_status_label.add_theme_color_override("font_color", UIStyle.MUTED_COLOR)
 
 
 func _on_start_pressed() -> void:
-	if _selected[1] == &"" or _selected[2] == &"":
+	if _get_pick(1) == &"" or _get_pick(2) == &"":
 		return
-	GameState.p1_character = _selected[1]
-	GameState.p2_character = _selected[2]
-	get_tree().change_scene_to_file("res://scenes/main.tscn")
+	if not GameState.extra_skills_ready(1) or not GameState.extra_skills_ready(2):
+		return
+	_enter_match()
 
 
 # ---------------------------------------------------------------- 局域网模式
@@ -315,46 +356,93 @@ func _build_lan() -> void:
 
 
 func _on_net_card_pressed(id: StringName) -> void:
-	_my_pick = id
-	if NetworkManager.is_online() and not NetworkManager.is_server():
-		_net_pick.rpc_id(1, String(id))
-	elif NetworkManager.is_server():
-		# 房主把自己的选择广播给房客
-		_net_remote.rpc(String(id))
+	var previous := _get_pick(_my_side())
+	_set_pick(_my_side(), id)
+	if previous != id:
+		GameState.set_extra_skills(_my_side(), [] as Array[StringName])
+	if id == INTERDISCIPLINARY:
+		GameState.skill_pick_player = _my_side()
+		get_tree().change_scene_to_file("res://scenes/skill_select.tscn")
+		return
+	_sync_my_side()
 	_refresh_lan()
 
 
+## 把我这边的选择（专业 + 技能）同步给对方。
+func _sync_my_side() -> void:
+	if not NetworkManager.is_online():
+		return
+	var side := _my_side()
+	var skills := GameState.get_extra_skills(side)
+	var payload := PackedStringArray()
+	for s in skills:
+		payload.append(String(s))
+	if NetworkManager.is_server():
+		_net_side_sync.rpc(String(_get_pick(side)), payload)
+	else:
+		_net_side_sync.rpc_id(1, String(_get_pick(side)), payload)
+
+
+## 收到对方的一侧同步：对方号位 = 我号位的对面。
+@rpc("any_peer", "call_remote", "reliable")
+func _net_side_sync(char_id: String, skills: PackedStringArray) -> void:
+	var remote_side := 2 if NetworkManager.is_server() else 1
+	_set_pick(remote_side, StringName(char_id))
+	var arr: Array[StringName] = []
+	for s in skills:
+		arr.append(StringName(s))
+	GameState.set_extra_skills(remote_side, arr)
+	if GameState.networked:
+		_refresh_lan()
+
+
 func _refresh_lan() -> void:
+	var my := _get_pick(_my_side())
+	var remote := _get_pick(2 if _my_side() == 1 else 1)
+
 	for data in CharacterDB.get_all():
 		var card: Button = _net_cards[data.id]
-		var selected: bool = _my_pick == data.id
+		var selected: bool = my == data.id
 		card.text = ("▶ " if selected else "　") + "%s　·　%s" % [
 			data.display_name, data.weapon_name
 		]
 		UIStyle.style_character_card(card, data.color, selected, 17)
 
-	if _my_pick == &"":
+	if my == &"":
 		_net_pick_label.text = "我的选择：尚未选择"
 		_net_pick_label.add_theme_color_override("font_color", UIStyle.MUTED_COLOR)
+	elif my == INTERDISCIPLINARY:
+		var ready: bool = GameState.extra_skills_ready(_my_side())
+		_net_pick_label.text = "我的选择：交叉工程（%s）" % ("技能已选好" if ready else "还没选技能！")
+		_net_pick_label.add_theme_color_override(
+			"font_color", CharacterDB.get_data(my).color if ready else Color(1.0, 0.6, 0.4)
+		)
 	else:
-		var my_data := CharacterDB.get_data(_my_pick)
+		var my_data := CharacterDB.get_data(my)
 		_net_pick_label.text = "我的选择：%s" % my_data.display_name
 		_net_pick_label.add_theme_color_override("font_color", my_data.color)
 
-	if _remote_pick == &"":
+	if remote == &"":
 		_net_remote_label.text = "对方：尚未选择"
 	else:
-		var remote_data := CharacterDB.get_data(_remote_pick)
-		_net_remote_label.text = "对方：%s" % remote_data.display_name
+		var remote_data := CharacterDB.get_data(remote)
+		var suffix := ""
+		if remote == INTERDISCIPLINARY and not GameState.extra_skills_ready(2 if _my_side() == 1 else 1):
+			suffix = "（对方还没选好技能）"
+		_net_remote_label.text = "对方：%s%s" % [remote_data.display_name, suffix]
 
-	var both_ready: bool = _my_pick != &"" and _remote_pick != &""
+	var both_ready: bool = my != &"" and remote != &""
+	var skills_ok: bool = GameState.extra_skills_ready(1) and GameState.extra_skills_ready(2)
 	if not NetworkManager.is_online():
 		_net_status_label.text = "连接已断开"
 		_net_start_button.visible = false
 	elif NetworkManager.is_server():
 		_net_start_button.visible = both_ready
-		if both_ready:
-			_net_status_label.text = "双方都选好了，点击「开始对战」"
+		_net_start_button.disabled = not (both_ready and skills_ok)
+		if both_ready and skills_ok:
+			_net_status_label.text = "双方都准备好了，点击「开始对战」"
+		elif both_ready:
+			_net_status_label.text = "还有交叉工程的技能没选好"
 		else:
 			_net_status_label.text = "等待双方都选好专业（房主可开始）"
 	else:
@@ -365,14 +453,16 @@ func _refresh_lan() -> void:
 func _on_net_start_pressed() -> void:
 	if not NetworkManager.is_server():
 		return
-	if _my_pick == &"" or _remote_pick == &"":
+	var both_ready: bool = _get_pick(1) != &"" and _get_pick(2) != &""
+	if not both_ready or not GameState.extra_skills_ready(1) or not GameState.extra_skills_ready(2):
 		return
-	_net_start.rpc(String(_my_pick), String(_remote_pick))
+	_net_start.rpc()
 
 
-func _enter_match(p1: String, p2: String) -> void:
-	GameState.p1_character = StringName(p1)
-	GameState.p2_character = StringName(p2)
+## 两端共用：把临时选择转正后进入对战场景。
+func _enter_match() -> void:
+	GameState.p1_character = GameState.p1_pick
+	GameState.p2_character = GameState.p2_pick
 	get_tree().change_scene_to_file("res://scenes/main.tscn")
 
 
@@ -384,35 +474,26 @@ func _leave_lan() -> void:
 
 
 # --- RPC ---
-@rpc("any_peer", "call_remote", "reliable")
-func _net_pick(id: String) -> void:
-	if not NetworkManager.is_server():
-		return
-	_remote_pick = StringName(id)
-	_refresh_lan()
-
-
-@rpc("authority", "call_remote", "reliable")
-func _net_remote(id: String) -> void:
-	_remote_pick = StringName(id)
-	_refresh_lan()
-
-
 @rpc("authority", "call_local", "reliable")
-func _net_start(p1: String, p2: String) -> void:
-	_enter_match(p1, p2)
+func _net_start() -> void:
+	_enter_match()
 
 
 # --- 联机断线兜底 ---
 func _on_net_peer_left(_peer_id: int) -> void:
-	_remote_pick = &""
-	_refresh_lan()
+	# 房客断线：清掉 p2 侧的选择（房主视角）
+	var remote_side := 2 if _my_side() == 1 else 1
+	_set_pick(remote_side, &"")
+	GameState.set_extra_skills(remote_side, [] as Array[StringName])
+	if GameState.networked:
+		_refresh_lan()
 
 
 func _on_net_server_left() -> void:
-	_my_pick = &""
-	_remote_pick = &""
-	_refresh_lan()
+	_set_pick(1, &"")
+	GameState.set_extra_skills(1, [] as Array[StringName])
+	if GameState.networked:
+		_refresh_lan()
 
 
 # ---------------------------------------------------------------- 公共

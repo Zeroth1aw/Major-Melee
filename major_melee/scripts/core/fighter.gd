@@ -116,6 +116,9 @@ const CHARACTER_VISUAL_SCENES := {
 	&"traffic": preload("res://scenes/characters/traffic_visual.tscn"),
 }
 
+const GameState = preload("res://scripts/core/game_state.gd")
+const INTERDISCIPLINARY_ID := &"interdisciplinary"
+
 # --- 可调导出项（在场景检查器里也能改） -------------------------------------
 @export var player_index := 1                  # 1 = P1，2 = P2（决定读哪套输入）
 @export var character_id: StringName = &"civil" # 专业 id，对应 CharacterDB 里的条目
@@ -148,6 +151,8 @@ var _skill_cast_slot := -1
 var _skill_cast_timer := 0.0
 var _skill_hit := false
 var _skill_cooldowns: Array[float] = [0.0, 0.0, 0.0]  # 三个技能各自的剩余冷却
+var _extra_skill_keys: Array[StringName] = []  # 交叉工程的技能选择（原角色id_槽位），空 = 非交叉工程或未选
+var _skill_ghost: SkillGhost = null            # 交叉工程施法时的原角色幽灵视觉层
 var _hitstun := 0.0
 var _buffs: Array[Dictionary] = []  # 增益列表：{id, remaining, defense_bonus, speed_mult}
 
@@ -436,6 +441,9 @@ func setup_character(id: StringName, keep_health := false) -> void:
 		return
 	character_id = id
 	data = new_data
+	_extra_skill_keys = []
+	if id == INTERDISCIPLINARY_ID:
+		_apply_interdisciplinary_skills()
 	if not keep_health or health <= 0.0:
 		health = data.max_health
 	_attack_cd = 0.0
@@ -448,6 +456,40 @@ func setup_character(id: StringName, keep_health := false) -> void:
 	_set_state(State.IDLE, true)
 	health_changed.emit(health, data.max_health)
 	buffs_changed.emit()
+	# 幽灵层放在本体视觉之后创建，保证画在火柴人上面
+	if id == INTERDISCIPLINARY_ID and _extra_skill_keys.size() == 3:
+		_skill_ghost = SkillGhost.new()
+		_skill_ghost.setup(self, _extra_skill_keys)
+		add_child(_skill_ghost)
+
+
+## 交叉工程：按玩家在选技能界面的选择，借用原角色的技能数值，
+## 并创建原角色视觉层的「半透明幽灵」用于施法动画。
+func _apply_interdisciplinary_skills() -> void:
+	# 清掉旧幽灵（setup_character 可能被多次调用）
+	if _skill_ghost != null:
+		remove_child(_skill_ghost)
+		_skill_ghost.queue_free()
+		_skill_ghost = null
+	var skills := GameState.get_extra_skills(player_index)
+	if skills.size() != 3:
+		return
+	_extra_skill_keys = skills.duplicate()
+	# 复制一份自己的数值表，把三个技能槽的字段换成原角色的
+	var override: CharacterData = data.duplicate()
+	var max_reach := data.skill_reach
+	for slot in 3:
+		var entry := SkillCatalog.get_entry(skills[slot])
+		if entry.is_empty():
+			push_error("Fighter: unknown extra skill '%s'" % skills[slot])
+			return
+		var origin := CharacterDB.get_data(entry["char_id"])
+		override.skill_names[slot] = origin.skill_names[slot]
+		override.skill_cooldowns[slot] = origin.skill_cooldowns[slot]
+		override.skill_damages[slot] = origin.skill_damages[slot]
+		max_reach = maxf(max_reach, origin.skill_reach)
+	override.skill_reach = max_reach
+	data = override
 
 
 ## 把本角色交给 Visual 节点（火柴人或角色专属视觉层）
@@ -986,8 +1028,12 @@ func _update_action_timers(delta: float) -> void:
 
 ## ★ 各专业技能效果写在这里 ★
 ## 用 "<角色id>_<槽位>" 判断，例如 software_0 = 软件工程 技能 1（J）。
+## 交叉工程：槽位键换成玩家选中的原版技能键（如 civil_0），直接复用原实现；
+## 技能数值（冷却/伤害/技能名）已在 setup_character 里覆盖成本角色数据。
 func _resolve_skill(slot: int) -> void:
 	var theme_id := String(character_id) + "_" + str(slot)
+	if character_id == INTERDISCIPLINARY_ID and _extra_skill_keys.size() == 3:
+		theme_id = String(_extra_skill_keys[slot])
 	match theme_id:
 		"electronic_0":  # J 电磁脉冲：范围伤害 + 断网
 			_emp_blast()
@@ -1025,32 +1071,11 @@ func _resolve_skill(slot: int) -> void:
 			_enter_phantom()
 		"traffic_2":     # L 大货车：召唤货车直线撞击
 			_summon_truck()
-		"interdisciplinary_0": # J Paradigm Fusion: brief post-hit enhancement
-			_add_interdisciplinary_synergy()
-		"interdisciplinary_1": # K Collaborative Project: brief mobility and defense boost
-			_add_interdisciplinary_teamwork()
-		"interdisciplinary_2": # L Cross-disciplinary Breakthrough: heavy melee hit
-			_add_interdisciplinary_breakthrough()
 	var damage := _skill_damage(slot)
 	if damage > 0.0:
 		_perform_melee(
 			damage, data.skill_reach, data.attack_height, data.attack_knockback * 1.4
 		)
-
-
-## Interdisciplinary J: paradigm fusion. Damage uses the shared data path, with a brief synergy buff.
-func _add_interdisciplinary_synergy() -> void:
-	add_buff("interdisciplinary_synergy", 3.0, 0.05, 1.10, 1.10)
-
-
-## Interdisciplinary K: collaborative project. A utility skill with no shared damage payload.
-func _add_interdisciplinary_teamwork() -> void:
-	add_buff("interdisciplinary_teamwork", 4.0, 0.15, 1.25, 1.0)
-
-
-## Interdisciplinary L: cross-disciplinary breakthrough. Damage and knockback use the shared data path, with a brief rush buff.
-func _add_interdisciplinary_breakthrough() -> void:
-	add_buff("interdisciplinary_breakthrough", 1.2, 0.0, 1.35, 1.20)
 
 
 ## J：朝面朝方向水平投掷一只 bug 瓢虫

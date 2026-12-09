@@ -9,6 +9,20 @@ extends RefCounted
 static var p1_character: StringName = &""
 static var p2_character: StringName = &""
 
+## 交叉工程的技能选择：每项是「原角色id_槽位」键（如 &"civil_0"），
+## 三个元素依次对应 J / K / L 槽位。空数组 = 没选交叉工程或还没选技能。
+## p1 = 房主视角的 1 号位（联机时房主写 p1、房客写 p2）。
+static var p1_extra_skills: Array[StringName] = []
+static var p2_extra_skills: Array[StringName] = []
+
+## 选技能界面正在为哪一号位选技能（1 = P1/房主，2 = P2/房客）。
+static var skill_pick_player: int = 1
+
+## 选专业界面的临时选择（还没点开始对战）。进入战斗时转正到 p1/p2_character。
+## 联机时同样按房主=p1、房客=p2 存放，两端通过 RPC 同步。
+static var p1_pick: StringName = &""
+static var p2_pick: StringName = &""
+
 ## true = 局域网联机模式：选专业界面按「各自选一个并同步」的规则走；
 ## false = 同屏联机：本地双栏各自选。
 static var networked: bool = false
@@ -17,6 +31,10 @@ static var networked: bool = false
 static func reset() -> void:
 	p1_character = &""
 	p2_character = &""
+	p1_pick = &""
+	p2_pick = &""
+	p1_extra_skills = []
+	p2_extra_skills = []
 
 
 static func reset_all() -> void:
@@ -26,3 +44,23 @@ static func reset_all() -> void:
 
 static func has_selection() -> bool:
 	return p1_character != &"" and p2_character != &""
+
+
+## 读写某号位的交叉工程技能选择（player = 1 / 2）。
+static func set_extra_skills(player: int, skills: Array[StringName]) -> void:
+	if player == 1:
+		p1_extra_skills = skills
+	else:
+		p2_extra_skills = skills
+
+
+static func get_extra_skills(player: int) -> Array[StringName]:
+	if player == 1:
+		return p1_extra_skills
+	return p2_extra_skills
+
+
+## 某号位选了交叉工程时，技能是否已经选好（三个槽位非空）。
+static func extra_skills_ready(player: int) -> bool:
+	var skills := get_extra_skills(player)
+	return skills.size() == 3 and skills[0] != &"" and skills[1] != &"" and skills[2] != &""
