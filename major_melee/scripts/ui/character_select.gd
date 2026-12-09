@@ -112,7 +112,13 @@ func _build() -> void:
 	_top_bar.mouse_filter = Control.MOUSE_FILTER_PASS
 	_top_bar.modulate.a = 0.0
 	add_child(_top_bar)
-	UIStyle.full_rect(_top_bar)
+	# 只占顶部 60px 条：不要 full_rect，否则会盖住光束区域、拦截点击
+	_top_bar.anchor_left = 0.0
+	_top_bar.anchor_right = 1.0
+	_top_bar.anchor_top = 0.0
+	_top_bar.anchor_bottom = 0.0
+	_top_bar.offset_bottom = 60.0
+	_top_bar.mouse_filter = Control.MOUSE_FILTER_PASS
 
 	var back := Button.new()
 	back.text = "← 返回标题"
@@ -209,6 +215,8 @@ func _play_entrance() -> void:
 	tw7.tween_interval(BEAMS.size() * 0.3 + 0.6)
 	tw7.tween_method(func(v: float) -> void: _glow_alpha = v, 1.0, 0.0, 0.6)
 	tw7.tween_callback(func() -> void: _entrance_done = true)
+	# 兜底：无论入场链路发生什么，3.5 秒后一定允许照片点击
+	get_tree().create_timer(3.5).timeout.connect(func() -> void: _entrance_done = true)
 
 
 
