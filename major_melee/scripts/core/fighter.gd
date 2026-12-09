@@ -158,6 +158,7 @@ const L_CHARGE_PER_HIT := 10.0    # 每次命中充能（方案 A：统一命中
 const L_CHARGE_START := 30.0      # 开局自带充能
 var _l_charge := L_CHARGE_START
 var _l_hint_time := 0.0           # 「充能不足」头顶提示剩余时间
+var _was_on_floor := true         # 上一帧是否在地面（落地音效用）
 var _extra_skill_keys: Array[StringName] = []  # 交叉工程的技能选择（原角色id_槽位），空 = 非交叉工程或未选
 var _skill_ghost: SkillGhost = null            # 交叉工程施法时的原角色幽灵视觉层
 var _hitstun := 0.0
@@ -355,12 +356,16 @@ func _physics_process(delta: float) -> void:
 	if is_on_floor():
 		_jumps_used = 0
 		_coyote_timer = COYOTE_TIME
+		if not _was_on_floor and velocity.y >= 0.0:
+			AudioManager.play("land")
+		_was_on_floor = true
 		if _pending_fall_damage > 0.0:
 			var fall_damage := _pending_fall_damage
 			_pending_fall_damage = 0.0
 			take_true_damage(fall_damage)
 	else:
 		_coyote_timer = maxf(_coyote_timer - delta, 0.0)
+		_was_on_floor = false
 
 	_refresh_locomotion()
 	_apply_facing()
@@ -581,6 +586,7 @@ func request_skill(slot: int) -> void:
 	# L 充能制：充满才能释放，不足时头顶闪提示
 	if slot == 2 and _l_charge < L_CHARGE_MAX:
 		_l_hint_time = 1.2
+		AudioManager.play("l_deny")
 		return
 	if not (_can_act() and _skill_cooldowns[slot] <= 0.0):
 		return
@@ -607,7 +613,10 @@ func request_skill(slot: int) -> void:
 # --- L 充能 ------------------------------------------------------------------
 
 func _add_l_charge(amount: float) -> void:
+	var before := _l_charge
 	_l_charge = minf(_l_charge + amount, L_CHARGE_MAX)
+	if before < L_CHARGE_MAX and _l_charge >= L_CHARGE_MAX:
+		AudioManager.play("l_ready")
 
 
 ## 主动充能入口（给 σ / bug 这类 0 伤害命中的技能手动调用）。
@@ -953,6 +962,7 @@ func _try_jump() -> void:
 
 func _do_jump(which: int) -> void:
 	velocity.y = -data.jump_velocity
+	AudioManager.play("jump")
 	_jumps_used = which + 1
 	_jump_buffer = 0.0
 	_coyote_timer = 0.0
@@ -1019,6 +1029,7 @@ func _start_attack(stun := false) -> void:
 	_attack_hit = false
 	_stun_shot = stun
 	_set_state(State.ATTACK)
+	AudioManager.play("swing")
 
 
 ## 电击枪开枪结束（命中与否都算）：收起枪并开始技能冷却
@@ -1045,6 +1056,7 @@ func _start_skill(slot: int) -> void:
 		_skill_cooldowns[slot] = _skill_total(slot)
 		cooldown_changed.emit(slot, _skill_cooldowns[slot], _skill_total(slot))
 	_set_state(State.SKILL)
+	AudioManager.play("skill_cast")
 	skill_activated.emit(slot, _skill_name(slot))
 
 
@@ -1547,6 +1559,8 @@ func take_damage(amount: float, attacker: Fighter = null, knockback := Vector2.Z
 	# L 充能制：有效命中给攻击方充能（L 技能产物通过 charge=false 豁免，避免 L 养 L）
 	if charge and attacker != null and attacker != self:
 		attacker._add_l_charge(L_CHARGE_PER_HIT)
+	# 受击音效：格挡成功是金属声，否则受伤
+	AudioManager.play("block" if _block_held else "hurt")
 	if health <= 0.0:
 		_die()
 		return
@@ -1637,6 +1651,7 @@ func _die() -> void:
 	if is_dead:
 		return
 	is_dead = true
+	AudioManager.play("die")
 	health = 0.0
 	velocity = Vector2.ZERO
 	_block_held = false

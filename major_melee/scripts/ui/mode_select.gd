@@ -79,16 +79,19 @@ func _make_mode_button(text: String, hint: String, pressed: Callable, disabled :
 
 
 func _on_local_pressed() -> void:
+	AudioManager.play("ui_confirm")
 	GameState.networked = false
 	get_tree().change_scene_to_file("res://scenes/character_select.tscn")
 
 
 func _on_lan_pressed() -> void:
+	AudioManager.play("ui_confirm")
 	GameState.networked = true
 	get_tree().change_scene_to_file("res://scenes/lobby.tscn")
 
 
 func _on_back_pressed() -> void:
+	AudioManager.play("ui_back")
 	get_tree().change_scene_to_file("res://scenes/title.tscn")
 
 

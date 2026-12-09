@@ -141,6 +141,7 @@ func _make_slot_panel(slot: int, slot_name: String) -> PanelContainer:
 
 
 func _on_card_pressed(slot: int, key: StringName) -> void:
+	AudioManager.play("ui_click")
 	# 每列单选：再点已选中的可取消
 	_picked[slot] = &"" if _picked[slot] == key else key
 	_refresh()
@@ -178,12 +179,14 @@ func _refresh() -> void:
 func _on_confirm_pressed() -> void:
 	if _picked[0] == &"" or _picked[1] == &"" or _picked[2] == &"":
 		return
+	AudioManager.play("ui_confirm")
 	var skills: Array[StringName] = [_picked[0], _picked[1], _picked[2]]
 	GameState.set_extra_skills(GameState.skill_pick_player, skills)
 	get_tree().change_scene_to_file("res://scenes/character_select.tscn")
 
 
 func _on_back_pressed() -> void:
+	AudioManager.play("ui_back")
 	get_tree().change_scene_to_file("res://scenes/character_select.tscn")
 
 

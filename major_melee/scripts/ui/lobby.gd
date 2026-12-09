@@ -206,6 +206,7 @@ func _show_join_view() -> void:
 
 # --- 连接动作 ---
 func _on_host_room_pressed() -> void:
+	AudioManager.play("ui_click")
 	if NetworkManager.is_online():
 		return
 	if NetworkManager.host(NetworkManager.DEFAULT_PORT):
@@ -216,6 +217,7 @@ func _on_host_room_pressed() -> void:
 
 
 func _on_join_room_pressed() -> void:
+	AudioManager.play("ui_click")
 	if NetworkManager.is_online():
 		return
 	_show_join_view()
@@ -223,6 +225,7 @@ func _on_join_room_pressed() -> void:
 
 
 func _on_search_pressed() -> void:
+	AudioManager.play("ui_click")
 	if NetworkManager.is_online():
 		return
 	var ip := _ip_edit.text.strip_edges()
@@ -249,6 +252,7 @@ func _on_start_select_pressed() -> void:
 
 
 func _on_back_pressed() -> void:
+	AudioManager.play("ui_back")
 	if NetworkManager.is_online():
 		NetworkManager.disconnect_peer()
 	GameState.networked = false
@@ -274,6 +278,7 @@ func _on_host_started(_port: int) -> void:
 
 
 func _on_join_succeeded() -> void:
+	AudioManager.play("ui_confirm")
 	_join_started_ms = 0
 	_search_button.disabled = true
 	_status_label.text = "已加入房间，等待房主开始选专业…"

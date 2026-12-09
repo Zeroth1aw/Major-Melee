@@ -206,6 +206,7 @@ func _make_player_panel(player: int) -> PanelContainer:
 
 
 func _on_card_pressed(player: int, id: StringName) -> void:
+	AudioManager.play("ui_click")
 	var previous := _get_pick(player)
 	_set_pick(player, id)
 	if previous != id:
@@ -275,6 +276,7 @@ func _on_start_pressed() -> void:
 		return
 	if not _skills_ok():
 		return
+	AudioManager.play("ui_confirm")
 	_enter_match()
 
 
@@ -369,6 +371,7 @@ func _build_lan() -> void:
 
 
 func _on_net_card_pressed(id: StringName) -> void:
+	AudioManager.play("ui_click")
 	var previous := _get_pick(_my_side())
 	_set_pick(_my_side(), id)
 	if previous != id:
@@ -512,6 +515,7 @@ func _on_net_server_left() -> void:
 # ---------------------------------------------------------------- 公共
 
 func _on_back_pressed() -> void:
+	AudioManager.play("ui_back")
 	if GameState.networked:
 		_leave_lan()
 	else:

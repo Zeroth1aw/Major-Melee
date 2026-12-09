@@ -47,6 +47,7 @@ func _is_host() -> bool:
 
 
 func _on_exit_pressed() -> void:
+	AudioManager.play("ui_click")
 	if GameState.networked:
 		# 局域网：房主广播，两端一起回选专业界面（保持连接）
 		var sync := get_node_or_null("/root/Main/MatchSync")

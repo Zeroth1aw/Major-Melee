@@ -51,6 +51,36 @@ func _build() -> void:
 	UIStyle.style_action_button(start_button, UIStyle.GOLD, 24, 58.0)
 	column.add_child(start_button)
 
+	# 右下角：音量滑条 + 退出
+	var volume_row := HBoxContainer.new()
+	volume_row.add_theme_constant_override("separation", 8)
+	volume_row.anchor_left = 1.0
+	volume_row.anchor_right = 1.0
+	volume_row.anchor_top = 1.0
+	volume_row.anchor_bottom = 1.0
+	volume_row.offset_left = -300.0
+	volume_row.offset_top = -100.0
+	volume_row.offset_right = -20.0
+	volume_row.offset_bottom = -64.0
+	add_child(volume_row)
+
+	var volume_label := Label.new()
+	volume_label.text = "音量"
+	volume_label.add_theme_font_size_override("font_size", 15)
+	volume_label.add_theme_color_override("font_color", Color(1, 1, 1, 0.55))
+	volume_row.add_child(volume_label)
+
+	var volume_slider := HSlider.new()
+	volume_slider.min_value = 0.0
+	volume_slider.max_value = 1.0
+	volume_slider.step = 0.05
+	volume_slider.value = AudioManager.get_master_volume()
+	volume_slider.custom_minimum_size = Vector2(140.0, 24.0)
+	volume_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	volume_slider.focus_mode = Control.FOCUS_NONE
+	volume_slider.value_changed.connect(func(v: float) -> void: AudioManager.set_master_volume(v))
+	volume_row.add_child(volume_slider)
+
 	# 右下角退出
 	var exit_button := Button.new()
 	exit_button.text = "退出游戏"
@@ -70,8 +100,10 @@ func _build() -> void:
 
 
 func _on_start_pressed() -> void:
+	AudioManager.play("ui_confirm")
 	get_tree().change_scene_to_file("res://scenes/mode_select.tscn")
 
 
 func _on_exit_pressed() -> void:
+	AudioManager.play("ui_click")
 	get_tree().quit()

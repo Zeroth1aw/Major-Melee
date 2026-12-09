@@ -25,6 +25,17 @@ var _restart_button: Button
 var _title_button: Button
 var _wait_hint: Label
 
+
+## 结算音效：联机按本地玩家的号位判断胜负；同屏模式默认放胜利音
+func _play_result_sound() -> void:
+	if _winner == null:
+		return
+	if GameState.networked:
+		var my_side := 1 if NetworkManager.is_server() else 2
+		AudioManager.play("win" if _winner.player_index == my_side else "lose")
+	else:
+		AudioManager.play("win")
+
 @onready var sync: MatchSync = $MatchSync
 
 
@@ -166,6 +177,7 @@ func _build_result_panel() -> void:
 func _show_result() -> void:
 	if _result_layer == null:
 		return
+	_play_result_sound()
 	var p1 := _fighters[0] if _fighters.size() > 0 else null
 	var p2 := _fighters[1] if _fighters.size() > 1 else null
 
