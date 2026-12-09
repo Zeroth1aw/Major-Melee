@@ -137,6 +137,9 @@ func _build() -> void:
 	_top_bar = top
 	add_child(top)
 	UIStyle.full_rect(top)
+	# 顶栏被 full_rect 拉成全屏大小说明：容器默认拦截鼠标，必须放行，
+	# 否则光束点击全部被它吞掉（按钮是子控件不受影响）
+	top.mouse_filter = Control.MOUSE_FILTER_PASS
 
 	var back := Button.new()
 	back.text = "← 返回标题"
@@ -174,6 +177,7 @@ func _build() -> void:
 	footer.modulate.a = 0.0
 	_footer_bar = footer
 	add_child(footer)
+	footer.mouse_filter = Control.MOUSE_FILTER_PASS
 
 	_reset_button = Button.new()
 	_reset_button.text = "重新选择"
