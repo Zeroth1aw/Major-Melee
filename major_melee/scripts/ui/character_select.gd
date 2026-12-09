@@ -36,6 +36,7 @@ var _emblems: Dictionary = {}         # char_id -> TextureRect
 var _name_labels: Dictionary = {}     # char_id -> Label（悬停显示专业名）
 var _hover_id := &""                  # 当前悬停的专业
 var _intro_playing := true             # 入场动画播放中（屏蔽常规视觉刷新）
+var _mask_material: ShaderMaterial = null  # 入场黑色揭示遮罩
 var _status_label: Label
 var _start_button: Button
 var _reset_button: Button
@@ -123,6 +124,20 @@ func _build() -> void:
 			beam["id"], _emblems[beam["id"]].position + Vector2(EMBLEM_SIZE / 2.0, EMBLEM_SIZE * 0.62))
 	_name_labels[INTERDISCIPLINARY] = _make_name_label(
 		INTERDISCIPLINARY, INTER_POS + Vector2(0.0, INTER_SIZE * 0.72))
+
+	# 入场黑色揭示遮罩：盖住底图上未揭示的光束与地面
+	var mask := ColorRect.new()
+	mask.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://assets/ui/select/reveal_mask.gdshader")
+	mat.set_shader_parameter("light_uv", Vector2(LIGHT_POS.x / 1280.0, LIGHT_POS.y / 720.0))
+	mat.set_shader_parameter("reveal_deg", -180.0)
+	mat.set_shader_parameter("fade", 1.0)
+	mask.material = mat
+	mask.z_index = 3
+	add_child(mask)
+	UIStyle.full_rect(mask)
+	_mask_material = mat
 
 	# 交叉工程点击区域
 	_inter_rect = Rect2(INTER_POS - Vector2(INTER_SIZE, INTER_SIZE) * 0.6,
@@ -406,7 +421,14 @@ func _play_entrance() -> void:
 		var id: StringName = beam["id"]
 		var delay := i * interval
 
-		# 光束从光源射出
+		# 黑色遮罩揭开该束的扇区（露出底图上的静态光束）
+		var tw_reveal := create_tween()
+		tw_reveal.tween_interval(delay)
+		tw_reveal.tween_method(func(v: float) -> void:
+			_mask_material.set_shader_parameter("reveal_deg", v),
+			float(beam["deg_min"]) - 2.0, float(beam["deg_max"]) + 2.0, 0.3)
+
+		# 光束从光源射出（高亮光罩动画）
 		var tw := create_tween()
 		tw.tween_interval(delay)
 		tw.tween_callback(func() -> void: AudioManager.play("swing", -10.0))
@@ -432,7 +454,7 @@ func _play_entrance() -> void:
 	tw3.tween_property(_emblems[INTERDISCIPLINARY], "modulate:a", 1.0, 0.2)
 	tw3.parallel().tween_property(_emblems[INTERDISCIPLINARY], "scale", Vector2.ONE, 0.26) 		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
-	# 状态栏与按钮最后淡入，然后交还给常规视觉刷新
+	# 状态栏与按钮最后淡入；黑幕整体淡出露出地面，然后交还给常规视觉刷新
 	var tw4 := create_tween()
 	tw4.tween_interval(BEAMS.size() * interval + 0.35)
 	tw4.tween_callback(func() -> void:
@@ -440,6 +462,9 @@ func _play_entrance() -> void:
 		for id in _name_labels:
 			_name_labels[id].visible = false
 		_refresh())
+	tw4.tween_method(func(v: float) -> void:
+		_mask_material.set_shader_parameter("fade", v), 1.0, 0.0, 0.4)
+	tw4.tween_callback(func() -> void: _mask_material.set_shader_parameter("reveal_deg", 180.0))
 	if _top_bar != null:
 		tw4.tween_property(_top_bar, "modulate:a", 1.0, 0.3)
 	if _footer_bar != null:
