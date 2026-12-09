@@ -66,9 +66,21 @@ func _ready() -> void:
 	_hover_scale[INTERDISCIPLINARY] = 1.0
 	_build()
 	_play_entrance()
+	# 联机：进入/返回本界面时把我这边的「专业+技能」补发给对方
+	if GameState.networked and NetworkManager.is_online():
+		_sync_my_side.call_deferred()
+		_resync_left = 6.0
+	# 断线清理：对方掉线时清掉对方一侧的选择
+	NetworkManager.peer_left.connect(_on_remote_left)
+	NetworkManager.peer_joined.connect(_on_peer_joined_resync)
+	NetworkManager.server_left.connect(_on_server_left)
+	SelectSync.side_synced.connect(_on_side_synced)
+	SelectSync.match_started.connect(_on_match_started)
 
 
 var _rotation_clock := 0.0            # 展示图轮换计时
+var _resync_left := 0.0               # 选人同步重发剩余时间（秒）
+var _resync_clock := 0.0              # 重发节拍
 
 func _process(delta: float) -> void:
 	_time += delta
@@ -77,6 +89,14 @@ func _process(delta: float) -> void:
 		if _rotation_clock >= 30.0:
 			_rotation_clock = 0.0
 			_toggle_portrait()
+	# 联机：进入界面/选择变更后 6 秒内每秒重发一次我这边的状态
+	#（实测 RPC 投递可能滞后于连接建立，一次性发送会丢）
+	if GameState.networked and _resync_left > 0.0:
+		_resync_left -= delta
+		_resync_clock += delta
+		if _resync_clock >= 1.0:
+			_resync_clock = 0.0
+			_sync_my_side()
 	queue_redraw()
 
 
@@ -292,11 +312,13 @@ func _on_beam_clicked(id: StringName) -> void:
 		_set_pick(_my_side(), id)
 		if previous != id:
 			GameState.set_extra_skills(_my_side(), [] as Array[StringName])
+		# 必须先同步再跳界面：交叉工程跳选技能时不走后面的同步
+		_sync_my_side()
+		_resync_left = 6.0
 		if id == INTERDISCIPLINARY:
 			GameState.skill_pick_player = _my_side()
 			get_tree().change_scene_to_file("res://scenes/skill_select.tscn")
 			return
-		_sync_my_side()
 		_refresh()
 		return
 
@@ -318,24 +340,42 @@ func _sync_my_side() -> void:
 	if not NetworkManager.is_online():
 		return
 	var side := _my_side()
-	var skills := GameState.get_extra_skills(side)
-	var payload := PackedStringArray()
-	for s in skills:
-		payload.append(String(s))
-	if NetworkManager.is_server():
-		_net_side_sync.rpc(String(_get_pick(side)), payload)
-	else:
-		_net_side_sync.rpc_id(1, String(_get_pick(side)), payload)
+	SelectSync.send_side_sync(side, _get_pick(side), GameState.get_extra_skills(side))
 
 
-@rpc("any_peer", "call_remote", "reliable")
-func _net_side_sync(char_id: String, skills: PackedStringArray) -> void:
-	var remote_side := 2 if NetworkManager.is_server() else 1
-	_set_pick(remote_side, StringName(char_id))
-	var arr: Array[StringName] = []
-	for s in skills:
-		arr.append(StringName(s))
-	GameState.set_extra_skills(remote_side, arr)
+## 收到对方一侧的同步：写入对方号位
+func _on_side_synced(side: int, char_id: StringName, skills: Array[StringName]) -> void:
+	var remote_side := 2 if _my_side() == 1 else 1
+	_set_pick(remote_side, char_id)
+	GameState.set_extra_skills(remote_side, skills)
+	_refresh()
+
+
+## 房主广播开始：两端转正选择并进入对战
+func _on_match_started(p1: StringName, p2: StringName) -> void:
+	GameState.p1_character = p1
+	GameState.p2_character = p2
+	get_tree().change_scene_to_file("res://scenes/main.tscn")
+
+
+## 对方连接注册（房主端可能滞后）：立即补发我这边的选择
+func _on_peer_joined_resync(_peer_id: int) -> void:
+	if GameState.networked:
+		_sync_my_side()
+		_resync_left = 6.0
+
+
+## 对方断线：清掉对方一侧的选择，避免残留导致开始判定错乱
+func _on_remote_left(_peer_id: int) -> void:
+	var remote_side := 2 if _my_side() == 1 else 1
+	_set_pick(remote_side, &"")
+	GameState.set_extra_skills(remote_side, [] as Array[StringName])
+	_refresh()
+
+
+func _on_server_left() -> void:
+	_set_pick(1, &"")
+	GameState.set_extra_skills(1, [] as Array[StringName])
 	_refresh()
 
 
@@ -540,13 +580,13 @@ func _on_start_pressed() -> void:
 	if not _skills_ok():
 		return
 	AudioManager.play("ui_confirm")
-	_enter_match()
-
-
-func _enter_match() -> void:
-	GameState.p1_character = GameState.p1_pick
-	GameState.p2_character = GameState.p2_pick
-	get_tree().change_scene_to_file("res://scenes/main.tscn")
+	if GameState.networked:
+		# 联机：广播给两端（含房主本地），由 match_started 信号统一进入
+		SelectSync.send_start(GameState.p1_pick, GameState.p2_pick)
+	else:
+		GameState.p1_character = GameState.p1_pick
+		GameState.p2_character = GameState.p2_pick
+		get_tree().change_scene_to_file("res://scenes/main.tscn")
 
 
 func _on_reset_pressed() -> void:

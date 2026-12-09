@@ -20,6 +20,7 @@ config/icon="res://icon.svg"
 LanConfig="*res://scripts/net/lan_config.gd"
 NetworkManager="*res://scripts/net/network_manager.gd"
 DisconnectGuard="*res://scripts/net/disconnect_guard.gd"
+SelectSync="*res://scripts/net/select_sync.gd"
 AudioManager="*res://scripts/core/audio_manager.gd"
 
 [display]
