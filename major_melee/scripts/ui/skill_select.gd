@@ -152,8 +152,9 @@ func _refresh() -> void:
 			var card: Button = _columns[slot][entry_key]
 			var selected: bool = _picked[slot] == entry_key
 			var entry := SkillCatalog.get_entry(entry_key)
-			card.text = ("▶ " if selected else "　") + "%s\n　　%s · 冷却 %.0fs" % [
-				entry["name"], entry["char_name"], float(entry["cooldown"])
+			var meta_text := "充能制 · 命中充能" if slot == 2 else "冷却 %.0fs" % float(entry["cooldown"])
+			card.text = ("▶ " if selected else "　") + "%s\n　　%s · %s" % [
+				entry["name"], entry["char_name"], meta_text
 			]
 			UIStyle.style_character_card(card, entry["char_color"], selected, 15)
 

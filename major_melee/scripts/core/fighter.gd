@@ -151,6 +151,13 @@ var _skill_cast_slot := -1
 var _skill_cast_timer := 0.0
 var _skill_hit := false
 var _skill_cooldowns: Array[float] = [0.0, 0.0, 0.0]  # 三个技能各自的剩余冷却
+# --- L 技能充能制 ---
+# L 不再走冷却：普攻/技能命中充能，充满才能释放，施放后清零。
+const L_CHARGE_MAX := 100.0
+const L_CHARGE_PER_HIT := 10.0    # 每次命中充能（方案 A：统一命中充能）
+const L_CHARGE_START := 30.0      # 开局自带充能
+var _l_charge := L_CHARGE_START
+var _l_hint_time := 0.0           # 「充能不足」头顶提示剩余时间
 var _extra_skill_keys: Array[StringName] = []  # 交叉工程的技能选择（原角色id_槽位），空 = 非交叉工程或未选
 var _skill_ghost: SkillGhost = null            # 交叉工程施法时的原角色幽灵视觉层
 var _hitstun := 0.0
@@ -236,6 +243,8 @@ func _tick_combat_timers(delta: float) -> void:
 		_stun_time = maxf(_stun_time - delta, 0.0)
 	if _sigma_fail_time > 0.0:
 		_sigma_fail_time = maxf(_sigma_fail_time - delta, 0.0)
+	if _l_hint_time > 0.0:
+		_l_hint_time = maxf(_l_hint_time - delta, 0.0)
 	if _phantom:
 		_phantom_time = maxf(_phantom_time - delta, 0.0)
 		if _phantom_time <= 0.0:
@@ -370,6 +379,7 @@ func get_network_snapshot() -> Dictionary:
 		"s": int(state),
 		"d": is_dead,
 		"cd": [_skill_cooldowns[0], _skill_cooldowns[1], _skill_cooldowns[2]],
+		"lc": _l_charge,
 		"acd": _attack_cd,
 		"buffs": _buffs,
 		"bug": _bug_time,
@@ -412,6 +422,7 @@ func apply_network_snapshot(snap: Dictionary) -> void:
 	var cd: Array = snap.get("cd", [])
 	for i in mini(3, cd.size()):
 		_skill_cooldowns[i] = float(cd[i])
+	_l_charge = float(snap.get("lc", _l_charge))
 	var buffs: Array = snap.get("buffs", [])
 	_buffs.clear()
 	for b in buffs:
@@ -447,6 +458,8 @@ func setup_character(id: StringName, keep_health := false) -> void:
 	if not keep_health or health <= 0.0:
 		health = data.max_health
 	_attack_cd = 0.0
+	_l_charge = L_CHARGE_START
+	_l_hint_time = 0.0
 	_skill_cooldowns = [0.0, 0.0, 0.0]
 	_buffs.clear()
 	_jumps_used = 0
@@ -560,6 +573,10 @@ func request_skill(slot: int) -> void:
 	if character_id == &"electronic" and slot == 1 and _stun_gun_out:
 		_stun_gun_out = false
 		return
+	# L 充能制：充满才能释放，不足时头顶闪提示
+	if slot == 2 and _l_charge < L_CHARGE_MAX:
+		_l_hint_time = 1.2
+		return
 	if not (_can_act() and _skill_cooldowns[slot] <= 0.0):
 		return
 	# 交通工程 K 虚化：使用任何技能都会退出虚化并开始该技能冷却
@@ -578,6 +595,31 @@ func request_skill(slot: int) -> void:
 			skill_failed.emit(slot, stacks_before)
 			return
 	_pending_skill = slot
+	if slot == 2:
+		_l_charge = 0.0  # 施法成功，消耗全部充能
+
+
+# --- L 充能 ------------------------------------------------------------------
+
+func _add_l_charge(amount: float) -> void:
+	_l_charge = minf(_l_charge + amount, L_CHARGE_MAX)
+
+
+## 主动充能入口（给 σ / bug 这类 0 伤害命中的技能手动调用）。
+func add_l_charge(amount: float) -> void:
+	_add_l_charge(amount)
+
+
+func get_l_charge() -> float:
+	return _l_charge
+
+
+func is_l_ready() -> bool:
+	return _l_charge >= L_CHARGE_MAX
+
+
+func get_l_charge_hint() -> float:
+	return _l_hint_time
 
 
 ## 当前是否可以发起新动作（受击/死亡/格挡/操作塔吊/断网/操作电脑中不行）
@@ -1471,7 +1513,7 @@ func get_damage_reduction() -> float:
 ## 受到伤害。最终伤害 = 原始伤害 × (1 - 减伤率)，并附加击退与受击硬直。
 ## 调用方若在打之前 set_meta("no_hitstun_damage", true)，则只掉血 + 轻微位移、
 ## 不进入 HIT 状态（召唤物的小额攻击用这个，否则几个工人围着会把角色硬直钉死）。
-func take_damage(amount: float, attacker: Fighter = null, knockback := Vector2.ZERO) -> void:
+func take_damage(amount: float, attacker: Fighter = null, knockback := Vector2.ZERO, charge := true) -> void:
 	if is_dead or data == null or amount <= 0.0:
 		return
 	# 交通工程 K 虚化：免疫一切伤害
@@ -1487,6 +1529,9 @@ func take_damage(amount: float, attacker: Fighter = null, knockback := Vector2.Z
 	damaged.emit(final_amount, attacker)
 	health_changed.emit(health, data.max_health)
 	velocity += knockback
+	# L 充能制：有效命中给攻击方充能（L 技能产物通过 charge=false 豁免，避免 L 养 L）
+	if charge and attacker != null and attacker != self:
+		attacker._add_l_charge(L_CHARGE_PER_HIT)
 	if health <= 0.0:
 		_die()
 		return
@@ -1615,6 +1660,8 @@ func reset_round() -> void:
 	_hitstun = 0.0
 	_buffs.clear()
 	_skill_cooldowns = [0.0, 0.0, 0.0]
+	_l_charge = L_CHARGE_START
+	_l_hint_time = 0.0
 	_bug_time = 0.0
 	if code_blade_active:
 		code_blade_active = false
@@ -1760,6 +1807,8 @@ func is_blocking() -> bool:
 
 
 func _skill_total(slot: int) -> float:
+	if slot == 2:
+		return 0.0  # L 充能制：无冷却（原冷却数据保留但不再使用）
 	if data == null or slot < 0 or slot >= data.skill_cooldowns.size():
 		return 0.0
 	return data.skill_cooldowns[slot]

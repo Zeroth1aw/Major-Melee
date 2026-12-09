@@ -26,7 +26,7 @@ func _process(_delta: float) -> void:
 		return
 	var has_status := _fighter.is_disconnected() or _fighter.is_wet() \
 			or _fighter.is_stunned() or _fighter.get_sigma_stacks() > 0 \
-			or _fighter.is_skill_fail_flashing()
+			or _fighter.is_skill_fail_flashing() or _fighter.get_l_charge_hint() > 0.0
 	if has_status or _had_status:
 		queue_redraw()
 	_had_status = has_status
@@ -50,6 +50,21 @@ func _draw() -> void:
 		_draw_sigma(-152.0 - 24.0 * slot)
 	if _fighter.is_skill_fail_flashing():
 		_draw_skill_failed()
+	if _fighter.get_l_charge_hint() > 0.0:
+		_draw_l_charge_hint()
+
+
+## L 充能不足提示：头顶闪现「L充能不足 xx%」，随提示计时消失
+func _draw_l_charge_hint() -> void:
+	var t := Time.get_ticks_msec() / 1000.0
+	var a := 0.55 + 0.45 * sin(t * 20.0)
+	var y := -222.0
+	_panel(y, 110.0, Color(1.0, 0.85, 0.4, a))
+	var percent := int(100.0 * _fighter.get_l_charge() / _fighter.L_CHARGE_MAX)
+	draw_string(
+		_font, Vector2(-52.0, y + 17), "L充能不足 %d%%" % percent,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(1.0, 0.9, 0.6, a)
+	)
 
 
 func _panel(y: float, width: float, border: Color) -> void:

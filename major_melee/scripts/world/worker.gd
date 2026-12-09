@@ -86,7 +86,7 @@ func _process(delta: float) -> void:
 			# 用 no_hitstun_damage 标记：只掉血不造成硬直，
 			# 否则 3 个工人轮流打会把角色钉在原地，连路都过不去。
 			target.set_meta("no_hitstun_damage", true)
-			target.take_damage(DAMAGE, owner_fighter, Vector2(signf(dx) * 40.0, 0.0))
+			target.take_damage(DAMAGE, owner_fighter, Vector2(signf(dx) * 40.0, 0.0), false)
 			target.remove_meta("no_hitstun_damage")
 	else:
 		_walk += delta * 2.0

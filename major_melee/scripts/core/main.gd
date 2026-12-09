@@ -66,6 +66,7 @@ func _apply_selection() -> void:
 
 
 
+
 func _process(delta: float) -> void:
 	if not _round_over or _result_timer <= 0.0:
 		return

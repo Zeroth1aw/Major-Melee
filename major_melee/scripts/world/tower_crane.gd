@@ -114,7 +114,7 @@ func _check_ball_hit() -> void:
 			continue
 		_hit_times[key] = now
 		var direction := 1.0 if target.global_position.x >= ball.x else -1.0
-		target.take_damage(BALL_DAMAGE, owner_fighter, Vector2(direction * 220.0, -140.0))
+		target.take_damage(BALL_DAMAGE, owner_fighter, Vector2(direction * 220.0, -140.0), false)
 
 
 # --- 血量 / 倒塌 ------------------------------------------------------------

@@ -60,6 +60,7 @@ func _process(delta: float) -> void:
 		var body := target.global_position + Vector2(0.0, -44.0)
 		if global_position.distance_to(body) <= HIT_RADIUS:
 			target.apply_sigma()
+			caster.add_l_charge(10.0)  # 0 伤害命中也充能
 			_spent = true
 			return
 

@@ -45,6 +45,7 @@ func _physics_process(delta: float) -> void:
 		var body_center := target.global_position + Vector2(0.0, -36.0)
 		if global_position.distance_to(body_center) <= HIT_RADIUS:
 			target.apply_bug_status(BUG_DURATION)
+			caster.add_l_charge(10.0)  # 0 伤害命中也充能
 			queue_free()
 			return
 
