@@ -366,6 +366,30 @@ func _draw() -> void:
 		draw_texture_rect(tex, Rect2(pos - Vector2(size, size) * 0.5, Vector2(size, size)),
 			false, Color(1, 1, 1, alpha))
 
+	# 悬停光束：显示专业名称 + 三个技能名称
+	if _hover_id != &"" and _hover_id != INTERDISCIPLINARY:
+		var data := CharacterDB.get_data(_hover_id)
+		var mid: float = deg_to_rad((0.0))
+		for beam in BEAMS:
+			if beam["id"] == _hover_id:
+				mid = deg_to_rad((beam["deg_min"] + beam["deg_max"]) / 2.0)
+		var pos := LIGHT_POS + Vector2(sin(mid), -cos(mid)) * EMBLEM_RADIUS
+		var hover_scale: float = _emblem_scale[_hover_id] * 1.3
+		var base_y: float = pos.y + EMBLEM_SIZE * hover_scale * 0.5 + 18.0
+		var font := ThemeDB.fallback_font
+		var cx := pos.x - 130.0
+		# 专业名
+		draw_string_outline(font, Vector2(cx, base_y), data.display_name,
+			HORIZONTAL_ALIGNMENT_CENTER, 260.0, 26, 6, Color(0, 0, 0, 0.9))
+		draw_string(font, Vector2(cx, base_y), data.display_name,
+			HORIZONTAL_ALIGNMENT_CENTER, 260.0, 26, UIStyle.GOLD)
+		# 三个技能名
+		var skill_text := "　".join(data.skill_names) if data.skill_names.size() > 0 else ""
+		draw_string_outline(font, Vector2(cx, base_y + 26.0), skill_text,
+			HORIZONTAL_ALIGNMENT_CENTER, 260.0, 16, 5, Color(0, 0, 0, 0.9))
+		draw_string(font, Vector2(cx, base_y + 26.0), skill_text,
+			HORIZONTAL_ALIGNMENT_CENTER, 260.0, 16, Color(0.92, 0.92, 1.0, 0.95))
+
 	# 交叉工程方形入口（无图标，方框 + 文字）
 	var inter_alpha: float = _emblem_alpha[INTERDISCIPLINARY]
 	if inter_alpha > 0.0:
