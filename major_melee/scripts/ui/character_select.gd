@@ -440,19 +440,19 @@ func _draw() -> void:
 	if inter_alpha > 0.0:
 		var rect := _inter_rect().grow(-6.0)
 		var lit := _hover_id == INTERDISCIPLINARY
-		var border := Color(0.9, 0.75, 1.0, 0.9 * inter_alpha) if lit \
-				else Color(0.6, 0.55, 0.8, 0.65 * inter_alpha)
-		var fill := Color(0.55, 0.4, 0.85, 0.25 * inter_alpha) if lit \
-				else Color(0.35, 0.3, 0.55, 0.18 * inter_alpha)
+		var border := Color(0.9, 0.75, 1.0, 0.55 * inter_alpha) if lit \
+				else Color(0.6, 0.55, 0.8, 0.38 * inter_alpha)
+		var fill := Color(0.55, 0.4, 0.85, 0.14 * inter_alpha) if lit \
+				else Color(0.35, 0.3, 0.55, 0.09 * inter_alpha)
 		draw_rect(rect, fill, true)
 		draw_rect(rect, border, false, 2.0)
 		var font := ThemeDB.fallback_font
 		draw_string(font, rect.position + Vector2(0.0, rect.size.y * 0.5 - 6.0),
 			"交叉工程", HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 20,
-			Color(0.95, 0.9, 1.0, inter_alpha))
+			Color(0.95, 0.9, 1.0, 0.65 * inter_alpha))
 		draw_string(font, rect.position + Vector2(0.0, rect.size.y * 0.5 + 16.0),
 			"（需选技能）", HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 13,
-			Color(0.8, 0.75, 0.95, 0.8 * inter_alpha))
+			Color(0.8, 0.75, 0.95, 0.5 * inter_alpha))
 
 
 func _draw_light() -> void:
