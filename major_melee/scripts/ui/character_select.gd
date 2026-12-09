@@ -375,19 +375,19 @@ func _draw() -> void:
 				mid = deg_to_rad((beam["deg_min"] + beam["deg_max"]) / 2.0)
 		var pos := LIGHT_POS + Vector2(sin(mid), -cos(mid)) * EMBLEM_RADIUS
 		var hover_scale: float = _emblem_scale[_hover_id] * 1.3
-		var base_y: float = pos.y + EMBLEM_SIZE * hover_scale * 0.5 + 18.0
+		# 文字画在图案上方（下方会压住相邻光束的图案）
+		var base_y: float = pos.y - EMBLEM_SIZE * hover_scale * 0.5 - 34.0
 		var font := ThemeDB.fallback_font
 		var cx := pos.x - 130.0
-		# 专业名
+		# 专业名（最上）+ 三个技能名（其下）
 		draw_string_outline(font, Vector2(cx, base_y), data.display_name,
 			HORIZONTAL_ALIGNMENT_CENTER, 260.0, 26, 6, Color(0, 0, 0, 0.9))
 		draw_string(font, Vector2(cx, base_y), data.display_name,
 			HORIZONTAL_ALIGNMENT_CENTER, 260.0, 26, UIStyle.GOLD)
-		# 三个技能名
 		var skill_text := "　".join(data.skill_names) if data.skill_names.size() > 0 else ""
-		draw_string_outline(font, Vector2(cx, base_y + 26.0), skill_text,
+		draw_string_outline(font, Vector2(cx, base_y + 30.0), skill_text,
 			HORIZONTAL_ALIGNMENT_CENTER, 260.0, 16, 5, Color(0, 0, 0, 0.9))
-		draw_string(font, Vector2(cx, base_y + 26.0), skill_text,
+		draw_string(font, Vector2(cx, base_y + 30.0), skill_text,
 			HORIZONTAL_ALIGNMENT_CENTER, 260.0, 16, Color(0.92, 0.92, 1.0, 0.95))
 
 	# 交叉工程方形入口（无图标，方框 + 文字）
