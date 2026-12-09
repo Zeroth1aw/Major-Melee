@@ -18,7 +18,8 @@ const HEIGHT := 260.0            # 塔身高度
 const MAX_HP := 80.0             # 塔吊血量
 const ARM_LENGTH := 190.0        # 吊臂长度
 const COUNTER_LENGTH := 55.0     # 平衡臂长度
-const ARM_CENTER_ANGLE := -PI / 4    # 吊臂固定角度（右上方 45°，不摆动）
+const ARM_AIM_LIMIT := PI / 3     # 大臂摆动限制：相对竖直 ±60°
+const ARM_AIM_SPEED := 1.6        # A/D 控制大臂摆动的速度（弧度/秒）
 const CHAIN_LENGTH := 30.0       # 抓钩静止时铁链长度（很短：钩子停在旋转中心附近）
 const HOOK_SPEED := 450.0        # 抓钩伸出/收回速度（像素/秒，偏慢）
 const HOOK_MAX_REACH := 700.0    # 最大伸出距离
@@ -40,7 +41,8 @@ var hp := MAX_HP
 
 var _time := 0.0
 var _lifetime := LIFETIME
-var _arm_angle := -PI * 0.35
+var _arm_aim := 0.0               # 大臂当前角度（A/D 控制，松开停住）
+var _aim_axis := 0.0              # 本帧输入轴（-1~1）
 var _collapsing := false
 var _collapse_time := 0.0
 var _hit_flash := 0.0
@@ -77,8 +79,8 @@ func _physics_process(delta: float) -> void:
 		return
 
 	_time += delta
-	# 吊臂完全固定，不旋转也不摆动
-	_arm_angle = ARM_CENTER_ANGLE
+	# 大臂由玩家 A/D 控制摆动，限制 ±60°，松开停在当前角度
+	_arm_aim = clampf(_arm_aim + _aim_axis * ARM_AIM_SPEED * delta, -ARM_AIM_LIMIT, ARM_AIM_LIMIT)
 	_relaunch_cd = maxf(_relaunch_cd - delta, 0.0)
 
 	# 20 秒自动寿命：到期后自动倒塌，但不会让角色摔伤
@@ -94,13 +96,17 @@ func _physics_process(delta: float) -> void:
 
 # --- 抓钩 ------------------------------------------------------------------
 
-## 吊臂端点（局部坐标）
+## 吊臂端点（局部坐标）：绕塔顶按大臂角度摆动
 func _local_arm_tip() -> Vector2:
-	# 侧视角下用余弦/正弦投影表现吊臂在水平面内转动
 	return Vector2(0.0, -HEIGHT - 6.0) + Vector2(
-		cos(_arm_angle) * ARM_LENGTH,
-		sin(_arm_angle) * 30.0 - 6.0
+		sin(_arm_aim) * ARM_LENGTH,
+		-cos(_arm_aim) * 8.0
 	)
+
+
+## 建造者按住 A/D 控制大臂摆动（由 Fighter 的塔吊分支每帧转发输入轴）
+func set_aim_axis(axis: float) -> void:
+	_aim_axis = clampf(axis, -1.0, 1.0)
 
 
 ## 静止摆动时的方向（从吊臂端点指向摆动中的钩子）
@@ -292,7 +298,7 @@ func _draw_arm_and_hook() -> void:
 		draw_line(p, p + Vector2(0.0, 6.0), Color("#8a6b3a"), 1.5, true)
 
 	# 平衡臂与配重
-	var counter := top - Vector2(cos(_arm_angle) * COUNTER_LENGTH, sin(_arm_angle) * 10.0)
+	var counter := top - Vector2(sin(_arm_aim) * COUNTER_LENGTH, 8.0)
 	draw_line(top, counter, steel, 4.0, true)
 	draw_rect(Rect2(counter - Vector2(10.0, 6.0), Vector2(20.0, 12.0)), Color("#7a5a2a"), true)
 

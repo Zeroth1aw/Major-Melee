@@ -267,10 +267,11 @@ func _physics_process(delta: float) -> void:
 	if _red_light_time > 0.0:
 		_update_red_light(delta)
 
-	# 坐在塔吊顶上操作：锁定位置，不响应移动/重力/输入
+	# 坐在塔吊顶上操作：锁定位置，A/D 转发为控制大臂摆动
 	if _crane_mounted:
 		if _crane != null and is_instance_valid(_crane):
 			global_position = _crane.top_position()
+			_crane.set_aim_axis(input_axis)
 		velocity = Vector2.ZERO
 		return
 
