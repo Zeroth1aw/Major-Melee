@@ -13,22 +13,22 @@ const GameState = preload("res://scripts/core/game_state.gd")
 const INTERDISCIPLINARY := &"interdisciplinary"
 
 # --- 底图几何（单位：1280x720 设计坐标，光源/扇区角度从底图实测） ---
-const LIGHT_POS := Vector2(652.0, 672.0)   # 底图光源位置
+const LIGHT_POS := Vector2(707.0, 618.0)   # 底图光源位置（逐像素实测）
 const BEAM_REACH := 2000.0                 # 光束判定延伸长度（远超屏幕即可）
 
-# 六道光束：key / 角度扇区（度，0=正上，负=左）/ 主题色
+# 六道光束：key / 角度扇区（度，0=正上，负=左；按色相聚类实测）/ 主题色
 const BEAMS := [
-	{"id": &"software", "deg_min": -76.0, "deg_max": -46.0, "color": Color(0.25, 0.9, 1.0)},
-	{"id": &"electronic", "deg_min": -45.0, "deg_max": -24.0, "color": Color(0.72, 0.35, 1.0)},
-	{"id": &"hydro", "deg_min": -23.0, "deg_max": 0.0, "color": Color(0.25, 0.55, 1.0)},
-	{"id": &"civil", "deg_min": 1.0, "deg_max": 25.0, "color": Color(1.0, 0.82, 0.25)},
-	{"id": &"management", "deg_min": 26.0, "deg_max": 45.0, "color": Color(0.92, 0.95, 1.0)},
-	{"id": &"traffic", "deg_min": 46.0, "deg_max": 76.0, "color": Color(1.0, 0.3, 0.3)},
+	{"id": &"software", "deg_min": -82.0, "deg_max": -58.0, "color": Color(0.25, 0.9, 1.0)},
+	{"id": &"electronic", "deg_min": -58.0, "deg_max": -34.0, "color": Color(0.72, 0.35, 1.0)},
+	{"id": &"hydro", "deg_min": -34.0, "deg_max": -7.0, "color": Color(0.25, 0.55, 1.0)},
+	{"id": &"civil", "deg_min": -7.0, "deg_max": 16.0, "color": Color(1.0, 0.82, 0.25)},
+	{"id": &"management", "deg_min": 16.0, "deg_max": 45.0, "color": Color(0.92, 0.95, 1.0)},
+	{"id": &"traffic", "deg_min": 45.0, "deg_max": 80.0, "color": Color(1.0, 0.3, 0.3)},
 ]
 
 const EMBLEM_RADIUS := 470.0   # 图案距光源的距离（更靠外，处在光束内部）
 const EMBLEM_SIZE := 112.0     # 图案显示尺寸（小一些）
-const INTER_POS := Vector2(652.0, 655.0)  # 交叉工程入口（底图下方中央空区）
+const INTER_POS := Vector2(707.0, 660.0)  # 交叉工程入口（光源正下方）
 const INTER_SIZE := 110.0
 
 var _beam_polys: Dictionary = {}      # char_id -> Polygon2D（高亮光罩）
