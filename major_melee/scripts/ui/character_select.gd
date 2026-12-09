@@ -31,12 +31,11 @@ const EMBLEM_SIZE := 112.0     # 图案显示尺寸（小一些）
 const INTER_POS := Vector2(707.0, 660.0)  # 交叉工程入口（光源正下方）
 const INTER_SIZE := 110.0
 
-var _beam_polys: Dictionary = {}      # char_id -> Polygon2D（高亮光罩）
+var _beam_layers: Dictionary = {}     # char_id -> TextureRect（从底图抠出的光束图层）
 var _emblems: Dictionary = {}         # char_id -> TextureRect
 var _name_labels: Dictionary = {}     # char_id -> Label（悬停显示专业名）
 var _hover_id := &""                  # 当前悬停的专业
 var _intro_playing := true             # 入场动画播放中（屏蔽常规视觉刷新）
-var _mask_material: ShaderMaterial = null  # 入场黑色揭示遮罩
 var _status_label: Label
 var _start_button: Button
 var _reset_button: Button
@@ -87,26 +86,20 @@ func _build() -> void:
 	add_child(bg)
 	UIStyle.full_rect(bg)
 
-	# 光束高亮光罩（悬停/选中时显示）
+	# 光束图层（从底图抠出的单束透明贴图，整屏对齐；pivot 在光源 = 位似变换中心）
 	for beam in BEAMS:
 		var id: StringName = beam["id"]
-		var poly := Polygon2D.new()
-		var a_min: float = deg_to_rad(beam["deg_min"])
-		var a_max: float = deg_to_rad(beam["deg_max"])
-		var color: Color = beam["color"]
-		var points := PackedVector2Array([
-			LIGHT_POS,
-			LIGHT_POS + Vector2(sin(a_min), -cos(a_min)) * BEAM_REACH,
-			LIGHT_POS + Vector2(sin(a_max), -cos(a_max)) * BEAM_REACH,
-		])
-		poly.polygon = points
-		poly.color = Color(color.r, color.g, color.b, 0.0)
-		add_child(poly)
-		_beam_polys[id] = poly
+		var layer := TextureRect.new()
+		layer.texture = load("res://assets/ui/select/beam_%s.png" % id)
+		layer.stretch_mode = TextureRect.STRETCH_SCALE
+		layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		layer.size = Vector2(1280, 720)
+		layer.pivot_offset = LIGHT_POS
+		add_child(layer)
+		_beam_layers[id] = layer
 		# 入场前隐藏：光束缩在光源处、全透明
-		poly.scale = Vector2.ONE * 0.05
-		poly.position = LIGHT_POS * 0.95
-		poly.color.a = 0.0
+		layer.scale = Vector2.ONE * 0.05
+		layer.modulate.a = 0.0
 
 	# 图案（视觉层，输入由全屏 overlay 统一处理）
 	for beam in BEAMS:
@@ -124,20 +117,6 @@ func _build() -> void:
 			beam["id"], _emblems[beam["id"]].position + Vector2(EMBLEM_SIZE / 2.0, EMBLEM_SIZE * 0.62))
 	_name_labels[INTERDISCIPLINARY] = _make_name_label(
 		INTERDISCIPLINARY, INTER_POS + Vector2(0.0, INTER_SIZE * 0.72))
-
-	# 入场黑色揭示遮罩：盖住底图上未揭示的光束与地面
-	var mask := ColorRect.new()
-	mask.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var mat := ShaderMaterial.new()
-	mat.shader = load("res://assets/ui/select/reveal_mask.gdshader")
-	mat.set_shader_parameter("light_uv", Vector2(LIGHT_POS.x / 1280.0, LIGHT_POS.y / 720.0))
-	mat.set_shader_parameter("reveal_deg", -180.0)
-	mat.set_shader_parameter("fade", 1.0)
-	mask.material = mat
-	mask.z_index = 3
-	add_child(mask)
-	UIStyle.full_rect(mask)
-	_mask_material = mat
 
 	# 交叉工程点击区域
 	_inter_rect = Rect2(INTER_POS - Vector2(INTER_SIZE, INTER_SIZE) * 0.6,
@@ -391,18 +370,16 @@ func _pick_text(id: StringName, side: int) -> String:
 	return data.display_name
 
 
-## 光束高亮/放大 + 图案放大 + 名称显示（带渐变动画）
+## 光束增亮/位似放大 + 图案放大 + 名称显示（带渐变动画）
 func _apply_beam_visual(id: StringName, lit: bool) -> void:
 	if _intro_playing:
 		return
-	var poly: Polygon2D = _beam_polys.get(id)
-	if poly != null:
-		var alpha := 0.28 if lit else 0.0
-		create_tween().tween_property(poly, "color:a", alpha, 0.12)
-		# 光罩绕光源点放大（配合 position 补偿，让扇形从光源往外扩张）
-		var beam_scale := 1.12 if lit else 1.0
-		create_tween().tween_property(poly, "scale", Vector2.ONE * beam_scale, 0.12)
-		create_tween().tween_property(poly, "position", LIGHT_POS * (1.0 - beam_scale), 0.12)
+	var layer: TextureRect = _beam_layers.get(id)
+	if layer != null:
+		var bright := 1.45 if lit else 1.0
+		create_tween().tween_property(layer, "modulate", Color(bright, bright, bright, 1.0), 0.12)
+		var beam_scale := 1.06 if lit else 1.0
+		create_tween().tween_property(layer, "scale", Vector2.ONE * beam_scale, 0.12)
 	var emblem: TextureRect = _emblems.get(id)
 	if emblem != null:
 		var target_scale := 1.3 if lit else 1.0
@@ -421,20 +398,12 @@ func _play_entrance() -> void:
 		var id: StringName = beam["id"]
 		var delay := i * interval
 
-		# 黑色遮罩揭开该束的扇区（露出底图上的静态光束）
-		var tw_reveal := create_tween()
-		tw_reveal.tween_interval(delay)
-		tw_reveal.tween_method(func(v: float) -> void:
-			_mask_material.set_shader_parameter("reveal_deg", v),
-			float(beam["deg_min"]) - 2.0, float(beam["deg_max"]) + 2.0, 0.3)
-
-		# 光束从光源射出（高亮光罩动画）
+		# 光束图层从光源位似射出（缩放围绕 pivot=光源）
 		var tw := create_tween()
 		tw.tween_interval(delay)
 		tw.tween_callback(func() -> void: AudioManager.play("swing", -10.0))
-		tw.tween_property(_beam_polys[id], "scale", Vector2.ONE, 0.3) 			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		tw.parallel().tween_property(_beam_polys[id], "position", Vector2.ZERO, 0.3) 			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		tw.parallel().tween_property(_beam_polys[id], "color:a", 0.18, 0.3)
+		tw.tween_property(_beam_layers[id], "scale", Vector2.ONE, 0.3) 			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(_beam_layers[id], "modulate:a", 1.0, 0.3)
 
 		# 图标随后弹出
 		var tw2 := create_tween()
@@ -462,9 +431,7 @@ func _play_entrance() -> void:
 		for id in _name_labels:
 			_name_labels[id].visible = false
 		_refresh())
-	tw4.tween_method(func(v: float) -> void:
-		_mask_material.set_shader_parameter("fade", v), 1.0, 0.0, 0.4)
-	tw4.tween_callback(func() -> void: _mask_material.set_shader_parameter("reveal_deg", 180.0))
+
 	if _top_bar != null:
 		tw4.tween_property(_top_bar, "modulate:a", 1.0, 0.3)
 	if _footer_bar != null:
