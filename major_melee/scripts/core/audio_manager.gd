@@ -19,6 +19,7 @@ const SFX := {
 	"skill_cast": preload("res://audio/sfx/skill_cast.wav"),
 	"l_ready": preload("res://audio/sfx/l_ready.wav"),
 	"l_deny": preload("res://audio/sfx/l_deny.wav"),
+	"hover": preload("res://audio/sfx/hover.wav"),
 	"ui_click": preload("res://audio/sfx/ui_click.wav"),
 	"ui_confirm": preload("res://audio/sfx/ui_confirm.wav"),
 	"ui_back": preload("res://audio/sfx/ui_back.wav"),

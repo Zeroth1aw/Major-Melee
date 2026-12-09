@@ -26,13 +26,14 @@ const BEAMS := [
 	{"id": &"traffic", "deg_min": 46.0, "deg_max": 76.0, "color": Color(1.0, 0.3, 0.3)},
 ]
 
-const EMBLEM_RADIUS := 330.0   # 图案距光源的距离
-const EMBLEM_SIZE := 150.0     # 图案显示尺寸
+const EMBLEM_RADIUS := 470.0   # 图案距光源的距离（更靠外，处在光束内部）
+const EMBLEM_SIZE := 112.0     # 图案显示尺寸（小一些）
 const INTER_POS := Vector2(652.0, 655.0)  # 交叉工程入口（底图下方中央空区）
-const INTER_SIZE := 130.0
+const INTER_SIZE := 110.0
 
 var _beam_polys: Dictionary = {}      # char_id -> Polygon2D（高亮光罩）
 var _emblems: Dictionary = {}         # char_id -> TextureRect
+var _name_labels: Dictionary = {}     # char_id -> Label（悬停显示专业名）
 var _hover_id := &""                  # 当前悬停的专业
 var _status_label: Label
 var _start_button: Button
@@ -106,6 +107,11 @@ func _build() -> void:
 		var pos := LIGHT_POS + Vector2(sin(mid), -cos(mid)) * EMBLEM_RADIUS
 		_emblems[id] = _make_emblem(id, pos, EMBLEM_SIZE)
 	_emblems[INTERDISCIPLINARY] = _make_emblem(INTERDISCIPLINARY, INTER_POS, INTER_SIZE)
+	for beam in BEAMS:
+		_name_labels[beam["id"]] = _make_name_label(
+			beam["id"], _emblems[beam["id"]].position + Vector2(EMBLEM_SIZE / 2.0, EMBLEM_SIZE * 0.62))
+	_name_labels[INTERDISCIPLINARY] = _make_name_label(
+		INTERDISCIPLINARY, INTER_POS + Vector2(0.0, INTER_SIZE * 0.72))
 
 	# 交叉工程点击区域
 	_inter_rect = Rect2(INTER_POS - Vector2(INTER_SIZE, INTER_SIZE) * 0.6,
@@ -190,6 +196,26 @@ func _make_emblem(id: StringName, pos: Vector2, size: float) -> TextureRect:
 	return tex
 
 
+func _make_name_label(id: StringName, pos: Vector2) -> Label:
+	var label := Label.new()
+	var text := "交叉工程"
+	if id != INTERDISCIPLINARY:
+		text = CharacterDB.get_data(id).display_name
+	label.text = text
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", 18)
+	label.add_theme_color_override("font_color", UIStyle.GOLD)
+	label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	label.add_theme_constant_override("outline_size", 4)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.custom_minimum_size = Vector2(200.0, 26.0)
+	label.position = pos - Vector2(100.0, 13.0)
+	label.visible = false
+	label.z_index = 4
+	add_child(label)
+	return label
+
+
 # ---------------------------------------------------------------- 输入判定
 
 func _angle_deg_at(pos: Vector2) -> float:
@@ -219,6 +245,8 @@ func _on_overlay_input(event: InputEvent) -> void:
 		hover = _beam_at(pos)
 	if hover != _hover_id:
 		_hover_id = hover
+		if hover != &"":
+			AudioManager.play("hover", -6.0)
 		_refresh()
 
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
@@ -333,16 +361,23 @@ func _pick_text(id: StringName, side: int) -> String:
 	return data.display_name
 
 
-## 光束高亮 + 图案缩放（带渐变动画）
+## 光束高亮/放大 + 图案放大 + 名称显示（带渐变动画）
 func _apply_beam_visual(id: StringName, lit: bool) -> void:
 	var poly: Polygon2D = _beam_polys.get(id)
 	if poly != null:
-		var target := 0.28 if lit else 0.0
-		create_tween().tween_property(poly, "color:a", target, 0.12)
+		var alpha := 0.28 if lit else 0.0
+		create_tween().tween_property(poly, "color:a", alpha, 0.12)
+		# 光罩绕光源点放大（配合 position 补偿，让扇形从光源往外扩张）
+		var beam_scale := 1.12 if lit else 1.0
+		create_tween().tween_property(poly, "scale", Vector2.ONE * beam_scale, 0.12)
+		create_tween().tween_property(poly, "position", LIGHT_POS * (1.0 - beam_scale), 0.12)
 	var emblem: TextureRect = _emblems.get(id)
 	if emblem != null:
-		var target_scale := 1.15 if lit else 1.0
+		var target_scale := 1.3 if lit else 1.0
 		create_tween().tween_property(emblem, "scale", Vector2.ONE * target_scale, 0.12)
+	var label: Label = _name_labels.get(id)
+	if label != null:
+		label.visible = lit
 
 
 # ---------------------------------------------------------------- 按钮
