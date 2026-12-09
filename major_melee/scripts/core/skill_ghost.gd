@@ -38,9 +38,14 @@ func _process(_delta: float) -> void:
 
 	visible = true
 	modulate = Color(1, 1, 1, GHOST_ALPHA)
+	# 只显示当前槽位的幽灵层，其他槽位的层（之前放过的技能）全部隐藏，避免重叠
+	for other_slot in _layers:
+		var other: Node = _layers[other_slot]
+		other.visible = other_slot == slot
 	var layer := _get_layer(slot)
 	if layer == null:
 		return
+	layer.visible = true
 	if _last_facing != _fighter.facing:
 		_last_facing = _fighter.facing
 		if layer.has_method("set_facing"):
