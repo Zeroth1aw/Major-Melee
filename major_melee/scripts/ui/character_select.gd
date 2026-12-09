@@ -36,6 +36,7 @@ var _hover_id := &""
 var _portrait: Texture2D = null
 var _portrait_alpha := 0.0            # 真人照片透明度
 var _portrait_rise := 0.0             # 真人照片升起进度 0~1
+var _glow_alpha := 1.0                # 照片光芒强度（入场结束后淡出）
 var _time := 0.0
 var _status_label: Label
 var _start_button: Button
@@ -198,6 +199,10 @@ func _play_entrance() -> void:
 	if _footer_bar != null:
 		var tw5 := create_tween()
 		tw5.tween_property(_footer_bar, "modulate:a", 1.0, 0.3)
+	# 入场结束后光芒淡出消失
+	var tw7 := create_tween()
+	tw7.tween_interval(BEAMS.size() * 0.3 + 0.6)
+	tw7.tween_method(func(v: float) -> void: _glow_alpha = v, 1.0, 0.0, 0.6)
 
 
 
@@ -357,20 +362,22 @@ func _draw() -> void:
 	# 全屏纯黑（父控件自身绘制在子控件之下，所以背景必须画在这里）
 	draw_rect(Rect2(0.0, 0.0, 1280.0, 720.0), Color.BLACK, true)
 
-	# 真人照片：最先出现，缓缓升起，背后发光
+	# 真人照片：最先出现，缓缓升起，背后发光（入场结束后光芒淡出）
 	if _portrait != null and _portrait_alpha > 0.0:
 		var rise := _portrait_rise
 		var y_off := (1.0 - rise) * 150.0
-		var glow_c := Color(1.0, 0.9, 0.6, (0.16 + 0.04 * sin(_time * 2.0)) * _portrait_alpha)
-		for i in 4:
-			draw_circle(Vector2(640.0, 300.0), 120.0 + i * 60.0, glow_c)
-		# 光芒射线
-		for i in 8:
-			var a := deg_to_rad(-90.0 + i * 45.0 + sin(_time * 1.3) * 8.0)
-			var dir := Vector2(sin(a), -cos(a))
-			draw_line(Vector2(640.0, 300.0) + dir * 140.0,
-				Vector2(640.0, 300.0) + dir * (420.0 + 30.0 * sin(_time * 1.7 + i)),
-				Color(1.0, 0.9, 0.6, 0.10 * _portrait_alpha), 4.0, true)
+		var glow_a := _glow_alpha * _portrait_alpha
+		if glow_a > 0.01:
+			var glow_c := Color(1.0, 0.9, 0.6, (0.16 + 0.04 * sin(_time * 2.0)) * glow_a)
+			for i in 4:
+				draw_circle(Vector2(640.0, 300.0), 120.0 + i * 60.0, glow_c)
+			# 光芒射线
+			for i in 8:
+				var a := deg_to_rad(-90.0 + i * 45.0 + sin(_time * 1.3) * 8.0)
+				var dir := Vector2(sin(a), -cos(a))
+				draw_line(Vector2(640.0, 300.0) + dir * 140.0,
+					Vector2(640.0, 300.0) + dir * (420.0 + 30.0 * sin(_time * 1.7 + i)),
+					Color(1.0, 0.9, 0.6, 0.10 * glow_a), 4.0, true)
 		draw_texture_rect(_portrait, Rect2(0.0, y_off, 1280.0, 720.0), false,
 			Color(1, 1, 1, _portrait_alpha))
 
