@@ -18,10 +18,10 @@ const INTER_SIZE := 130.0
 # 六道光束：key / 角度扇区（度，0=正上，负=左）
 const BEAMS := [
 	{"id": &"software", "deg_min": -87.0, "deg_max": -58.0},
-	{"id": &"electronic", "deg_min": -56.0, "deg_max": -33.0},
-	{"id": &"hydro", "deg_min": -31.0, "deg_max": -8.0},
-	{"id": &"civil", "deg_min": 8.0, "deg_max": 31.0},
-	{"id": &"management", "deg_min": 33.0, "deg_max": 56.0},
+	{"id": &"electronic", "deg_min": -56.0, "deg_max": -35.0},
+	{"id": &"hydro", "deg_min": -33.0, "deg_max": -14.0},
+	{"id": &"civil", "deg_min": 14.0, "deg_max": 33.0},
+	{"id": &"management", "deg_min": 35.0, "deg_max": 56.0},
 	{"id": &"traffic", "deg_min": 58.0, "deg_max": 87.0},
 ]
 
@@ -34,7 +34,8 @@ var _emblem_scale := {}           # char_id -> 图案缩放（入场弹出用）
 var _hover_scale := {}            # char_id -> 光束悬停缩放 1~1.08
 var _hover_id := &""
 var _portrait: Texture2D = null
-var _portrait_alpha := 0.0            # 真人照片透明度（入场末尾淡入）
+var _portrait_alpha := 0.0            # 真人照片透明度
+var _portrait_rise := 0.0             # 真人照片升起进度 0~1
 var _time := 0.0
 var _status_label: Label
 var _start_button: Button
@@ -163,10 +164,19 @@ func _build() -> void:
 
 
 func _play_entrance() -> void:
+	# 1) 真人照片最先出现：缓缓升起并发光
+	var tw_p := create_tween()
+	tw_p.tween_interval(0.2)
+	tw_p.tween_callback(func() -> void: AudioManager.play("skill_cast"))
+	tw_p.tween_method(func(v: float) -> void: _portrait_alpha = v, 0.0, 1.0, 1.0)
+	tw_p.parallel().tween_method(func(v: float) -> void: _portrait_rise = v, 0.0, 1.0, 1.2) 		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
+	# 2) 光束随后出现（从左到右）
+	var beam_start := 1.2
 	var interval := 0.3
 	for i in BEAMS.size():
 		var id: StringName = BEAMS[i]["id"]
-		var delay := i * interval
+		var delay := beam_start + i * interval
 		var tw := create_tween()
 		tw.tween_interval(delay)
 		tw.tween_callback(func() -> void: AudioManager.play("swing", -10.0))
@@ -179,7 +189,7 @@ func _play_entrance() -> void:
 		tw2.parallel().tween_method(func(v: float) -> void: _emblem_scale[id] = v, 0.3, 1.0, 0.26) \
 			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	var tw3 := create_tween()
-	tw3.tween_interval(BEAMS.size() * interval + 0.3)
+	tw3.tween_interval(beam_start + BEAMS.size() * interval + 0.3)
 	tw3.tween_callback(func() -> void: AudioManager.play("hover"))
 	tw3.tween_method(func(v: float) -> void: _emblem_alpha[INTERDISCIPLINARY] = v, 0.0, 1.0, 0.2)
 	if _top_bar != null:
@@ -188,10 +198,7 @@ func _play_entrance() -> void:
 	if _footer_bar != null:
 		var tw5 := create_tween()
 		tw5.tween_property(_footer_bar, "modulate:a", 1.0, 0.3)
-	# 真人照片最后淡入
-	var tw6 := create_tween()
-	tw6.tween_interval(BEAMS.size() * 0.3 + 0.4)
-	tw6.tween_method(func(v: float) -> void: _portrait_alpha = v, 0.0, 1.0, 0.4)
+
 
 
 # ---------------------------------------------------------------- 输入
@@ -349,6 +356,24 @@ func _pick_text(id: StringName, side: int) -> String:
 func _draw() -> void:
 	# 全屏纯黑（父控件自身绘制在子控件之下，所以背景必须画在这里）
 	draw_rect(Rect2(0.0, 0.0, 1280.0, 720.0), Color.BLACK, true)
+
+	# 真人照片：最先出现，缓缓升起，背后发光
+	if _portrait != null and _portrait_alpha > 0.0:
+		var rise := _portrait_rise
+		var y_off := (1.0 - rise) * 150.0
+		var glow_c := Color(1.0, 0.9, 0.6, (0.16 + 0.04 * sin(_time * 2.0)) * _portrait_alpha)
+		for i in 4:
+			draw_circle(Vector2(640.0, 300.0), 120.0 + i * 60.0, glow_c)
+		# 光芒射线
+		for i in 8:
+			var a := deg_to_rad(-90.0 + i * 45.0 + sin(_time * 1.3) * 8.0)
+			var dir := Vector2(sin(a), -cos(a))
+			draw_line(Vector2(640.0, 300.0) + dir * 140.0,
+				Vector2(640.0, 300.0) + dir * (420.0 + 30.0 * sin(_time * 1.7 + i)),
+				Color(1.0, 0.9, 0.6, 0.10 * _portrait_alpha), 4.0, true)
+		draw_texture_rect(_portrait, Rect2(0.0, y_off, 1280.0, 720.0), false,
+			Color(1, 1, 1, _portrait_alpha))
+
 	_draw_light()
 
 	for beam in BEAMS:
