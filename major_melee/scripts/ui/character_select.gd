@@ -449,10 +449,10 @@ func _draw() -> void:
 		var font := ThemeDB.fallback_font
 		draw_string(font, rect.position + Vector2(0.0, rect.size.y * 0.5 - 6.0),
 			"交叉工程", HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 20,
-			Color(0.95, 0.9, 1.0, 0.65 * inter_alpha))
+			Color(0.95, 0.9, 1.0, 1.0 * inter_alpha))
 		draw_string(font, rect.position + Vector2(0.0, rect.size.y * 0.5 + 16.0),
 			"（需选技能）", HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 13,
-			Color(0.8, 0.75, 0.95, 0.5 * inter_alpha))
+			Color(0.8, 0.75, 0.95, 0.85 * inter_alpha))
 
 
 func _draw_light() -> void:
