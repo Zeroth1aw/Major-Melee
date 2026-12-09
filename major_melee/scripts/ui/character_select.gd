@@ -1,55 +1,66 @@
 extends Control
-## 选专业界面：黑色背景 + 六道光束 + 交叉工程下方入口。
-## 点击光束选择专业；悬停光束增亮、图案放大；选中后光束定住高亮。
-##
-## 同屏模式：轮流选择（P1 先选 → P2 后选 → 出现开始对战）。
-## 局域网模式：各自点击光束选择并同步；交叉工程点击后进入选技能界面。
-##
-## 选择持久化在 GameState.p1_pick / p2_pick（联机按房主=p1、房客=p2），
-## 从选技能界面返回后能恢复；进入战斗时才转正到 p1/p2_character。
+## 选专业界面：纯黑背景 + 程序绘制光束（占上半屏）+ 交叉工程方形入口（下半屏）。
+## 所有光束/图案/名称都在根控件 _draw() 里绘制，输入由根控件 gui_input 处理，
+## 没有中间控件层级，不存在遮挡问题。
 
 const UIStyle = preload("res://scripts/ui/ui_style.gd")
 const GameState = preload("res://scripts/core/game_state.gd")
 const INTERDISCIPLINARY := &"interdisciplinary"
 
-# --- 底图几何（单位：1280x720 设计坐标，光源/扇区角度从底图实测） ---
-const LIGHT_POS := Vector2(644.0, 659.0)   # 底图光源位置（目测校正后实测）
-const BEAM_REACH := 2000.0                 # 光束判定延伸长度（远超屏幕即可）
+# --- 几何（直接用屏幕坐标，窗口 1280x720） ---
+const LIGHT_POS := Vector2(640.0, 620.0)   # 光源
+const BEAM_REACH := 1250.0                 # 光束长度（射出画面顶部）
+const EMBLEM_RADIUS := 400.0               # 图案距光源
+const EMBLEM_SIZE := 120.0                 # 图案基础尺寸
+const INTER_POS := Vector2(640.0, 545.0)   # 交叉工程方形区域中心
+const INTER_SIZE := 130.0
 
-# 六道光束：key / 角度扇区（度，0=正上，负=左；按中心线追踪实测）/ 主题色
+# 六道光束：key / 角度扇区（度，0=正上，负=左）
 const BEAMS := [
-	{"id": &"software", "deg_min": -87.0, "deg_max": -48.0, "color": Color(0.25, 0.9, 1.0)},
-	{"id": &"electronic", "deg_min": -50.0, "deg_max": -25.0, "color": Color(0.72, 0.35, 1.0)},
-	{"id": &"hydro", "deg_min": -25.0, "deg_max": -1.0, "color": Color(0.25, 0.55, 1.0)},
-	{"id": &"civil", "deg_min": 0.0, "deg_max": 25.0, "color": Color(1.0, 0.82, 0.25)},
-	{"id": &"management", "deg_min": 25.0, "deg_max": 49.0, "color": Color(0.92, 0.95, 1.0)},
-	{"id": &"traffic", "deg_min": 48.0, "deg_max": 87.0, "color": Color(1.0, 0.3, 0.3)},
+	{"id": &"software", "deg_min": -87.0, "deg_max": -58.0},
+	{"id": &"electronic", "deg_min": -56.0, "deg_max": -33.0},
+	{"id": &"hydro", "deg_min": -31.0, "deg_max": -8.0},
+	{"id": &"civil", "deg_min": 8.0, "deg_max": 31.0},
+	{"id": &"management", "deg_min": 33.0, "deg_max": 56.0},
+	{"id": &"traffic", "deg_min": 58.0, "deg_max": 87.0},
 ]
 
-const STAGE_SCALE := 0.62      # 光束构图整体缩放（占上半屏）
-const STAGE_POS := Vector2((1280.0 - 1280.0 * STAGE_SCALE) / 2.0, 0.0)
-const EMBLEM_RADIUS := 470.0   # 图案距光源的距离（更靠外，处在光束内部）
-const EMBLEM_SIZE := 112.0     # 图案显示尺寸（小一些）
-const INTER_POS := Vector2(640.0, 520.0)  # 交叉工程入口（下半屏中央，舞台外屏幕坐标）
-const INTER_SIZE := 110.0
+const FLOW_SPEED := 0.5    # 光纹流速
 
-var _beam_nodes: Dictionary = {}      # char_id -> SelectBeam（程序绘制光束）
-var _emblems: Dictionary = {}         # char_id -> TextureRect
-var _name_labels: Dictionary = {}     # char_id -> Label（悬停显示专业名）
-var _hover_id := &""                  # 当前悬停的专业
-var _intro_playing := true             # 入场动画播放中（屏蔽常规视觉刷新）
+var _beam_textures := {}          # char_id -> 图案纹理
+var _beam_progress := {}          # char_id -> 入场进度 0~1
+var _emblem_alpha := {}           # char_id -> 图案透明度 0~1
+var _emblem_scale := {}           # char_id -> 图案缩放（入场弹出用）
+var _hover_scale := {}            # char_id -> 光束悬停缩放 1~1.08
+var _hover_id := &""
+var _time := 0.0
 var _status_label: Label
 var _start_button: Button
 var _reset_button: Button
-var _inter_rect := Rect2()            # 交叉工程点击区域（界面坐标）
-var _top_bar: HBoxContainer = null
-var _footer_bar: HBoxContainer = null
+var _top_bar: HBoxContainer
+var _footer_bar: HBoxContainer
 
 
 func _ready() -> void:
 	theme = UIStyle.theme()
+	for beam in BEAMS:
+		var id: StringName = beam["id"]
+		_beam_textures[id] = load("res://assets/ui/select/emblem_%s.png" % id)
+		_beam_progress[id] = 0.0
+		_emblem_alpha[id] = 0.0
+		_emblem_scale[id] = 1.0
+		_hover_scale[id] = 1.0
+	_beam_textures[INTERDISCIPLINARY] = null
+	_emblem_alpha[INTERDISCIPLINARY] = 0.0
+	_emblem_scale[INTERDISCIPLINARY] = 1.0
+	_hover_scale[INTERDISCIPLINARY] = 1.0
 	_build()
 	_play_entrance()
+
+
+func _process(delta: float) -> void:
+	_time += delta
+	queue_redraw()
 
 
 func _my_side() -> int:
@@ -78,78 +89,27 @@ func _skills_ok() -> bool:
 	return true
 
 
-# ---------------------------------------------------------------- 界面构建
+# ---------------------------------------------------------------- 构建
 
 func _build() -> void:
-	# 舞台：光束构图整体缩小到上半屏（舞台内仍是 1280x720 设计坐标）
-	var stage := Control.new()
-	stage.position = STAGE_POS
-	stage.scale = Vector2.ONE * STAGE_SCALE
-	stage.size = Vector2(1280.0, 720.0)
-	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(stage)
-
-	# 纯黑底
+	# 全屏纯黑背景
 	var bg := ColorRect.new()
 	bg.color = Color.BLACK
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bg.size = Vector2(1280.0, 720.0)
-	stage.add_child(bg)
+	add_child(bg)
+	UIStyle.full_rect(bg)
 
-	# 程序绘制光束：节点原点 = 光源，缩放即围绕光源的位似变换
-	for beam in BEAMS:
-		var id: StringName = beam["id"]
-		var node := SelectBeam.new()
-		node.position = LIGHT_POS
-		node.deg_min = beam["deg_min"]
-		node.deg_max = beam["deg_max"]
-		node.beam_color = CharacterDB.get_data(id).color
-		stage.add_child(node)
-		_beam_nodes[id] = node
-		# 入场前隐藏：光束缩在光源处、全透明
-		node.scale = Vector2.ONE * 0.05
-		node.modulate.a = 0.0
+	# 根控件自身接收光束区域的鼠标事件
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	gui_input.connect(_on_board_input)
 
-	# 图案（视觉层，输入由全屏 overlay 统一处理）
-	for beam in BEAMS:
-		var id: StringName = beam["id"]
-		var mid: float = deg_to_rad((beam["deg_min"] + beam["deg_max"]) / 2.0)
-		var pos := LIGHT_POS + Vector2(sin(mid), -cos(mid)) * EMBLEM_RADIUS
-		_emblems[id] = _make_emblem(id, pos, EMBLEM_SIZE, stage)
-	_emblems[INTERDISCIPLINARY] = _make_emblem(INTERDISCIPLINARY, INTER_POS, INTER_SIZE)
-	for id in _emblems:
-		var emblem: TextureRect = _emblems[id]
-		emblem.modulate.a = 0.0
-		emblem.scale = Vector2.ONE * 0.3
-	for beam in BEAMS:
-		_name_labels[beam["id"]] = _make_name_label(
-			beam["id"], _emblems[beam["id"]].position + Vector2(EMBLEM_SIZE / 2.0, EMBLEM_SIZE * 0.62), stage)
-	_name_labels[INTERDISCIPLINARY] = _make_name_label(
-		INTERDISCIPLINARY, INTER_POS + Vector2(0.0, INTER_SIZE * 0.72))
-
-	# 交叉工程点击区域
-	_inter_rect = Rect2(INTER_POS - Vector2(INTER_SIZE, INTER_SIZE) * 0.6,
-		Vector2(INTER_SIZE, INTER_SIZE) * 1.2)
-
-	# 全屏输入层：悬停/点击判定（先于按钮添加，让按钮的输入优先）
-	var overlay := Control.new()
-	overlay.name = "Overlay"
-	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
-	overlay.gui_input.connect(_on_overlay_input)
-	add_child(overlay)
-	UIStyle.full_rect(overlay)
-
-	# 顶部状态栏
-	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", 16)
-	top.z_index = 5
-	top.modulate.a = 0.0
-	_top_bar = top
-	add_child(top)
-	UIStyle.full_rect(top)
-	# 顶栏被 full_rect 拉成全屏大小说明：容器默认拦截鼠标，必须放行，
-	# 否则光束点击全部被它吞掉（按钮是子控件不受影响）
-	top.mouse_filter = Control.MOUSE_FILTER_PASS
+	# 顶部状态栏（后添加 = 输入优先；容器 PASS 放行光束点击）
+	_top_bar = HBoxContainer.new()
+	_top_bar.add_theme_constant_override("separation", 16)
+	_top_bar.mouse_filter = Control.MOUSE_FILTER_PASS
+	_top_bar.modulate.a = 0.0
+	add_child(_top_bar)
+	UIStyle.full_rect(_top_bar)
 
 	var back := Button.new()
 	back.text = "← 返回标题"
@@ -157,7 +117,7 @@ func _build() -> void:
 	back.custom_minimum_size = Vector2(140.0, 40.0)
 	back.pressed.connect(_on_back_pressed)
 	UIStyle.style_ghost_button(back)
-	top.add_child(back)
+	_top_bar.add_child(back)
 
 	_status_label = Label.new()
 	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -166,28 +126,27 @@ func _build() -> void:
 	_status_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	_status_label.add_theme_constant_override("outline_size", 6)
 	_status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(_status_label)
+	_top_bar.add_child(_status_label)
 
 	var balance := Control.new()
 	balance.custom_minimum_size = Vector2(140.0, 0.0)
-	top.add_child(balance)
+	balance.mouse_filter = Control.MOUSE_FILTER_PASS
+	_top_bar.add_child(balance)
 
-	# 底部：重选 + 开始
-	var footer := HBoxContainer.new()
-	footer.add_theme_constant_override("separation", 16)
-	footer.alignment = BoxContainer.ALIGNMENT_END
-	footer.anchor_left = 0.0
-	footer.anchor_right = 1.0
-	footer.anchor_top = 1.0
-	footer.anchor_bottom = 1.0
-	footer.offset_top = -76.0
-	footer.offset_bottom = -20.0
-	footer.offset_right = -20.0
-	footer.z_index = 5
-	footer.modulate.a = 0.0
-	_footer_bar = footer
-	add_child(footer)
-	footer.mouse_filter = Control.MOUSE_FILTER_PASS
+	# 底部按钮
+	_footer_bar = HBoxContainer.new()
+	_footer_bar.add_theme_constant_override("separation", 16)
+	_footer_bar.alignment = BoxContainer.ALIGNMENT_END
+	_footer_bar.anchor_left = 0.0
+	_footer_bar.anchor_right = 1.0
+	_footer_bar.anchor_top = 1.0
+	_footer_bar.anchor_bottom = 1.0
+	_footer_bar.offset_top = -76.0
+	_footer_bar.offset_bottom = -20.0
+	_footer_bar.offset_right = -20.0
+	_footer_bar.mouse_filter = Control.MOUSE_FILTER_PASS
+	_footer_bar.modulate.a = 0.0
+	add_child(_footer_bar)
 
 	_reset_button = Button.new()
 	_reset_button.text = "重新选择"
@@ -195,7 +154,7 @@ func _build() -> void:
 	_reset_button.custom_minimum_size = Vector2(150.0, 46.0)
 	_reset_button.pressed.connect(_on_reset_pressed)
 	UIStyle.style_ghost_button(_reset_button)
-	footer.add_child(_reset_button)
+	_footer_bar.add_child(_reset_button)
 
 	_start_button = Button.new()
 	_start_button.text = "开始对战 ▶"
@@ -204,57 +163,43 @@ func _build() -> void:
 	_start_button.visible = false
 	_start_button.pressed.connect(_on_start_pressed)
 	UIStyle.style_action_button(_start_button, UIStyle.GOLD, 20, 50.0)
-	footer.add_child(_start_button)
+	_footer_bar.add_child(_start_button)
 
 
+func _play_entrance() -> void:
+	var interval := 0.3
+	for i in BEAMS.size():
+		var id: StringName = BEAMS[i]["id"]
+		var delay := i * interval
+		var tw := create_tween()
+		tw.tween_interval(delay)
+		tw.tween_callback(func() -> void: AudioManager.play("swing", -10.0))
+		tw.tween_method(func(v: float) -> void: _beam_progress[id] = v, 0.0, 1.0, 0.3) \
+			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		var tw2 := create_tween()
+		tw2.tween_interval(delay + 0.18)
+		tw2.tween_callback(func() -> void: AudioManager.play("hover"))
+		tw2.tween_method(func(v: float) -> void: _emblem_alpha[id] = v, 0.0, 1.0, 0.2)
+		tw2.parallel().tween_method(func(v: float) -> void: _emblem_scale[id] = v, 0.3, 1.0, 0.26) \
+			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	var tw3 := create_tween()
+	tw3.tween_interval(BEAMS.size() * interval + 0.3)
+	tw3.tween_callback(func() -> void: AudioManager.play("hover"))
+	tw3.tween_method(func(v: float) -> void: _emblem_alpha[INTERDISCIPLINARY] = v, 0.0, 1.0, 0.2)
+	if _top_bar != null:
+		var tw4 := create_tween()
+		tw4.tween_property(_top_bar, "modulate:a", 1.0, 0.3)
+	if _footer_bar != null:
+		var tw5 := create_tween()
+		tw5.tween_property(_footer_bar, "modulate:a", 1.0, 0.3)
 
 
-func _make_emblem(id: StringName, pos: Vector2, size: float, parent: Node = null) -> TextureRect:
-	var tex := TextureRect.new()
-	tex.texture = load("res://assets/ui/select/emblem_%s.png" % id)
-	tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tex.custom_minimum_size = Vector2(size, size)
-	tex.size = Vector2(size, size)
-	tex.position = pos - Vector2(size, size) * 0.5
-	tex.pivot_offset = Vector2(size, size) * 0.5
-	tex.scale = Vector2.ONE
-	if parent != null:
-		parent.add_child(tex)
-	else:
-		add_child(tex)
-	return tex
-
-
-func _make_name_label(id: StringName, pos: Vector2, parent: Node = null) -> Label:
-	var label := Label.new()
-	var text := "交叉工程"
-	if id != INTERDISCIPLINARY:
-		text = CharacterDB.get_data(id).display_name
-	label.text = text
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size", 24)
-	label.add_theme_color_override("font_color", UIStyle.GOLD)
-	label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
-	label.add_theme_constant_override("outline_size", 6)
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.custom_minimum_size = Vector2(200.0, 26.0)
-	label.position = pos - Vector2(100.0, 13.0)
-	label.visible = false
-	label.z_index = 4
-	if parent != null:
-		parent.add_child(label)
-	else:
-		add_child(label)
-	return label
-
-
-# ---------------------------------------------------------------- 输入判定
+# ---------------------------------------------------------------- 输入
 
 func _angle_deg_at(pos: Vector2) -> float:
 	var d := pos - LIGHT_POS
 	if d.y >= -1.0:
-		return 999.0  # 光源下方不算光束
+		return 999.0
 	return rad_to_deg(atan2(d.x, -d.y))
 
 
@@ -266,24 +211,35 @@ func _beam_at(pos: Vector2) -> StringName:
 	return &""
 
 
-var _debug_overlay_events := 0   # [临时诊断]
+func _inter_rect() -> Rect2:
+	return Rect2(INTER_POS - Vector2(INTER_SIZE, INTER_SIZE) * 0.6,
+		Vector2(INTER_SIZE, INTER_SIZE) * 1.2)
 
-func _on_overlay_input(event: InputEvent) -> void:
-	_debug_overlay_events += 1
+
+func _on_board_input(event: InputEvent) -> void:
 	var mouse := event as InputEventMouse
 	if mouse == null:
 		return
 	var pos := mouse.position
 	var hover := &""
-	if _inter_rect.has_point(pos):
+	if _inter_rect().has_point(pos):
 		hover = INTERDISCIPLINARY
 	else:
-		# 屏幕坐标 → 舞台坐标（光束判定都在舞台坐标系里做）
-		hover = _beam_at((pos - STAGE_POS) / STAGE_SCALE)
+		hover = _beam_at(pos)
 	if hover != _hover_id:
+		var old_hover := _hover_id
 		_hover_id = hover
 		if hover != &"":
 			AudioManager.play("hover", -6.0)
+		# 光束位似放大/还原（围绕光源）
+		if old_hover != &"" and old_hover != INTERDISCIPLINARY:
+			create_tween().tween_method(
+				func(v: float) -> void: _hover_scale[old_hover] = v,
+				_hover_scale[old_hover], 1.0, 0.12)
+		if hover != &"" and hover != INTERDISCIPLINARY:
+			create_tween().tween_method(
+				func(v: float) -> void: _hover_scale[hover] = v,
+				_hover_scale[hover], 1.08, 0.12)
 		_refresh()
 
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
@@ -306,7 +262,6 @@ func _on_beam_clicked(id: StringName) -> void:
 		_refresh()
 		return
 
-	# 同屏模式：轮到谁点谁的专业
 	var player := GameState.select_turn
 	var previous := _get_pick(player)
 	_set_pick(player, id)
@@ -321,7 +276,6 @@ func _on_beam_clicked(id: StringName) -> void:
 	_refresh()
 
 
-## 把我这边的选择（专业 + 技能）同步给对方。
 func _sync_my_side() -> void:
 	if not NetworkManager.is_online():
 		return
@@ -347,13 +301,12 @@ func _net_side_sync(char_id: String, skills: PackedStringArray) -> void:
 	_refresh()
 
 
-# ---------------------------------------------------------------- 刷新与动画
+# ---------------------------------------------------------------- 刷新
 
 func _refresh() -> void:
 	var both_ready: bool = _get_pick(1) != &"" and _get_pick(2) != &""
 	var skills_ok := _skills_ok()
 
-	# 状态文本
 	if GameState.networked:
 		if not NetworkManager.is_online():
 			_status_label.text = "连接已断开"
@@ -366,7 +319,7 @@ func _refresh() -> void:
 			_status_label.add_theme_color_override("font_color", UIStyle.GOLD)
 	elif both_ready:
 		if not skills_ok:
-			_status_label.text = "交叉工程还没选技能，点它的图案去选技能"
+			_status_label.text = "交叉工程还没选技能，点下方方形区域去选技能"
 			_status_label.add_theme_color_override("font_color", Color(1.0, 0.6, 0.4))
 		else:
 			var d1 := CharacterDB.get_data(_get_pick(1))
@@ -381,13 +334,6 @@ func _refresh() -> void:
 		else (both_ready and NetworkManager.is_server())
 	_start_button.disabled = not skills_ok
 
-	# 光束/图案视觉：悬停或已选中的高亮
-	for beam in BEAMS:
-		var id: StringName = beam["id"]
-		var lit: bool = _hover_id == id or _get_pick(1) == id or _get_pick(2) == id
-		_apply_beam_visual(id, lit)
-	_apply_beam_visual(INTERDISCIPLINARY, _hover_id == INTERDISCIPLINARY)
-
 
 func _pick_text(id: StringName, side: int) -> String:
 	if id == &"":
@@ -398,71 +344,99 @@ func _pick_text(id: StringName, side: int) -> String:
 	return data.display_name
 
 
-## 光束增亮/位似放大 + 图案放大 + 名称显示（带渐变动画）
-func _apply_beam_visual(id: StringName, lit: bool) -> void:
-	if _intro_playing:
-		return
-	var beam_node: SelectBeam = _beam_nodes.get(id)
-	if beam_node != null:
-		beam_node.lit = lit
-		var beam_scale := 1.08 if lit else 1.0
-		create_tween().tween_property(beam_node, "scale", Vector2.ONE * beam_scale, 0.12)
-	var emblem: TextureRect = _emblems.get(id)
-	if emblem != null:
-		var target_scale := 1.3 if lit else 1.0
-		create_tween().tween_property(emblem, "scale", Vector2.ONE * target_scale, 0.12)
-	var label: Label = _name_labels.get(id)
-	if label != null:
-		label.visible = lit
+# ---------------------------------------------------------------- 绘制
 
+func _draw() -> void:
+	_draw_light()
 
-## 入场动画：从全黑开始，光束按从左到右的顺序从光源射出，随后图标弹出。
-func _play_entrance() -> void:
-	_intro_playing = true
-	var interval := 0.3
-	for i in BEAMS.size():
-		var beam: Dictionary = BEAMS[i]
+	for beam in BEAMS:
 		var id: StringName = beam["id"]
-		var delay := i * interval
+		var progress: float = _beam_progress[id]
+		if progress <= 0.0:
+			continue
+		var lit := _hover_id == id or _get_pick(1) == id or _get_pick(2) == id
+		var hover_k: float = _hover_scale[id]
+		_draw_beam(beam, progress, lit, hover_k)
 
-		# 光束图层从光源位似射出（缩放围绕 pivot=光源）
-		var tw := create_tween()
-		tw.tween_interval(delay)
-		tw.tween_callback(func() -> void: AudioManager.play("swing", -10.0))
-		tw.tween_property(_beam_nodes[id], "scale", Vector2.ONE, 0.3) 			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		tw.parallel().tween_property(_beam_nodes[id], "modulate:a", 1.0, 0.3)
+	for beam in BEAMS:
+		var id: StringName = beam["id"]
+		var alpha: float = _emblem_alpha[id]
+		if alpha <= 0.0:
+			continue
+		var mid: float = deg_to_rad((beam["deg_min"] + beam["deg_max"]) / 2.0)
+		var pos := LIGHT_POS + Vector2(sin(mid), -cos(mid)) * EMBLEM_RADIUS
+		var scale: float = _emblem_scale[id] * (1.3 if _hover_id == id else 1.0)
+		var tex: Texture2D = _beam_textures[id]
+		var size := EMBLEM_SIZE * scale
+		draw_texture_rect(tex, Rect2(pos - Vector2(size, size) * 0.5, Vector2(size, size)),
+			false, Color(1, 1, 1, alpha))
 
-		# 图标随后弹出
-		var tw2 := create_tween()
-		tw2.tween_interval(delay + 0.18)
-		tw2.tween_callback(func() -> void: AudioManager.play("hover"))
-		tw2.tween_property(_emblems[id], "modulate:a", 1.0, 0.18)
-		tw2.parallel().tween_property(_emblems[id], "scale", Vector2.ONE, 0.26) 			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	# 交叉工程方形入口（无图标，方框 + 文字）
+	var inter_alpha: float = _emblem_alpha[INTERDISCIPLINARY]
+	if inter_alpha > 0.0:
+		var rect := _inter_rect().grow(-6.0)
+		var lit := _hover_id == INTERDISCIPLINARY
+		var border := Color(0.9, 0.75, 1.0, 0.9 * inter_alpha) if lit \
+				else Color(0.6, 0.55, 0.8, 0.65 * inter_alpha)
+		var fill := Color(0.55, 0.4, 0.85, 0.25 * inter_alpha) if lit \
+				else Color(0.35, 0.3, 0.55, 0.18 * inter_alpha)
+		draw_rect(rect, fill, true)
+		draw_rect(rect, border, false, 2.0)
+		var font := ThemeDB.fallback_font
+		draw_string(font, rect.position + Vector2(0.0, rect.size.y * 0.5 - 6.0),
+			"交叉工程", HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 20,
+			Color(0.95, 0.9, 1.0, inter_alpha))
+		draw_string(font, rect.position + Vector2(0.0, rect.size.y * 0.5 + 16.0),
+			"（需选技能）", HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 13,
+			Color(0.8, 0.75, 0.95, 0.8 * inter_alpha))
 
-	# 名称标签在各自图标出现后即可用
-	for id in _name_labels:
-		_name_labels[id].visible = false
 
-	# 交叉工程入口最后出现
-	var tw3 := create_tween()
-	tw3.tween_interval(BEAMS.size() * interval + 0.1)
-	tw3.tween_callback(func() -> void: AudioManager.play("hover"))
-	tw3.tween_property(_emblems[INTERDISCIPLINARY], "modulate:a", 1.0, 0.2)
-	tw3.parallel().tween_property(_emblems[INTERDISCIPLINARY], "scale", Vector2.ONE, 0.26) 		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+func _draw_light() -> void:
+	var glow := Color(1.0, 0.85, 0.45)
+	for i in 5:
+		var r := 18.0 + i * 16.0
+		draw_circle(LIGHT_POS, r, Color(glow.r, glow.g, glow.b, 0.10))
+	draw_circle(LIGHT_POS, 16.0, Color(1.0, 1.0, 0.85, 0.9))
+	draw_circle(LIGHT_POS, 8.0, Color(1.0, 1.0, 1.0, 1.0))
+	draw_line(LIGHT_POS + Vector2(-260.0, 0.0), LIGHT_POS + Vector2(260.0, 0.0),
+		Color(glow.r, glow.g, glow.b, 0.35), 5.0, true)
+	draw_line(LIGHT_POS + Vector2(-130.0, 0.0), LIGHT_POS + Vector2(130.0, 0.0),
+		Color(1.0, 1.0, 0.9, 0.5), 3.0, true)
 
-	# 状态栏与按钮最后淡入；黑幕整体淡出露出地面，然后交还给常规视觉刷新
-	var tw4 := create_tween()
-	tw4.tween_interval(BEAMS.size() * interval + 0.35)
-	tw4.tween_callback(func() -> void:
-		_intro_playing = false
-		for id in _name_labels:
-			_name_labels[id].visible = false
-		_refresh())
 
-	if _top_bar != null:
-		tw4.tween_property(_top_bar, "modulate:a", 1.0, 0.3)
-	if _footer_bar != null:
-		tw4.parallel().tween_property(_footer_bar, "modulate:a", 1.0, 0.3)
+func _draw_beam(beam: Dictionary, progress: float, lit: bool, hover_k: float) -> void:
+	var id: StringName = beam["id"]
+	var color: Color = CharacterDB.get_data(id).color
+	var reach := BEAM_REACH * progress * hover_k
+	var spread := 1.0 + (0.08 if lit else 0.0)   # 悬停时光束整体变宽
+	var base_alpha := (0.55 if lit else 0.38) * progress
+
+	# 光楔：顶点色（光源亮 → 远端渐隐）
+	var points := PackedVector2Array()
+	var colors := PackedColorArray()
+	points.append(LIGHT_POS)
+	colors.append(Color(color.r, color.g, color.b, base_alpha))
+	var steps := 10
+	var inner: float = beam["deg_min"] + 2.0
+	var outer: float = beam["deg_max"] - 2.0
+	for i in steps + 1:
+		var t := float(i) / steps
+		var a := deg_to_rad(lerpf(inner, outer, t) * spread)
+		points.append(LIGHT_POS + Vector2(sin(a), -cos(a)) * reach)
+		colors.append(Color(color.r, color.g, color.b, base_alpha * 0.18))
+	draw_polygon(points, colors)
+
+	# 流动光纹
+	var inner_r: float = beam["deg_min"] + 4.0
+	var outer_r: float = beam["deg_max"] - 4.0
+	var width := (outer_r - inner_r) / 4.0
+	for i in 4:
+		var a := deg_to_rad(inner_r + width * (i + 0.5))
+		var dir := Vector2(sin(a), -cos(a))
+		var phase := fmod(_time * FLOW_SPEED + float(i) * 0.27 + a * 0.05, 1.0)
+		var r0 := 70.0 + phase * (reach - 140.0)
+		var c := Color(1.0, 1.0, 1.0, 0.35 * (1.0 - phase * 0.6) * progress)
+		draw_line(LIGHT_POS + dir * r0, LIGHT_POS + dir * (r0 + reach * 0.12), c, 3.0, true)
 
 
 # ---------------------------------------------------------------- 按钮
@@ -476,7 +450,6 @@ func _on_start_pressed() -> void:
 	_enter_match()
 
 
-## 两端共用：把临时选择转正后进入对战场景。
 func _enter_match() -> void:
 	GameState.p1_character = GameState.p1_pick
 	GameState.p2_character = GameState.p2_pick
