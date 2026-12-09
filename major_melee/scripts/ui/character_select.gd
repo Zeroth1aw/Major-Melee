@@ -214,9 +214,9 @@ func _play_entrance() -> void:
 	var tw7 := create_tween()
 	tw7.tween_interval(BEAMS.size() * 0.3 + 0.6)
 	tw7.tween_method(func(v: float) -> void: _glow_alpha = v, 1.0, 0.0, 0.6)
-	tw7.tween_callback(func() -> void: _entrance_done = true)
-	# 兜底：无论入场链路发生什么，3.5 秒后一定允许照片点击
-	get_tree().create_timer(3.5).timeout.connect(func() -> void: _entrance_done = true)
+	tw7.tween_callback(func() -> void:
+		_entrance_done = true
+		_start_portrait_rotation())
 
 
 
@@ -271,23 +271,22 @@ func _on_board_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		if hover != &"":
 			_on_beam_clicked(hover)
-		elif _entrance_done and _in_portrait_region(pos):
-			_toggle_portrait()
 
 
-## 照片梯形区域判定（与贴图烘焙几何一致：光源 ±16 度，y 60~560）
-func _in_portrait_region(pos: Vector2) -> bool:
-	if pos.y < 54.0 or pos.y > 566.0:
-		return false
-	var half_w := 6.0 + 0.2867 * (LIGHT_POS.y - pos.y)   # tan(16°)≈0.2867 + 羽化余量
-	return absf(pos.x - LIGHT_POS.x) <= half_w
+## 入场结束后每 30 秒自动轮换展示图
+func _start_portrait_rotation() -> void:
+	var timer := Timer.new()
+	timer.wait_time = 30.0
+	timer.one_shot = false
+	timer.timeout.connect(_toggle_portrait)
+	add_child(timer)
+	timer.start()
 
 
 func _toggle_portrait() -> void:
-	AudioManager.play("ui_click")
 	_portrait_alt = not _portrait_alt
 	create_tween().tween_method(func(v: float) -> void: _portrait_mix = v,
-		_portrait_mix, 1.0 if _portrait_alt else 0.0, 0.3)
+		_portrait_mix, 1.0 if _portrait_alt else 0.0, 0.5)
 
 
 func _on_beam_clicked(id: StringName) -> void:
