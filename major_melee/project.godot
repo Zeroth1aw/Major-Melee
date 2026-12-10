@@ -15,6 +15,14 @@ run/main_scene="res://scenes/title.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
 config/icon="res://icon.svg"
 
+[autoload]
+
+LanConfig="*res://scripts/net/lan_config.gd"
+NetworkManager="*res://scripts/net/network_manager.gd"
+DisconnectGuard="*res://scripts/net/disconnect_guard.gd"
+SelectSync="*res://scripts/net/select_sync.gd"
+AudioManager="*res://scripts/core/audio_manager.gd"
+
 [display]
 
 window/size/viewport_width=1280

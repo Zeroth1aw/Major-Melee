@@ -3,6 +3,9 @@ extends Control
 ## skills), active buffs and a control hint. Drawn directly, so it stays cheap
 ## and easy to replace with a proper Control-based layout later.
 
+const GameState = preload("res://scripts/core/game_state.gd")
+const UIStyle = preload("res://scripts/ui/ui_style.gd")
+
 const BAR_WIDTH := 380.0
 const BAR_HEIGHT := 24.0
 const PIP_HEIGHT := 40.0
@@ -14,6 +17,47 @@ var _fighters: Array[Fighter] = []
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_refresh_fighters()
+	_build_exit_button()
+
+
+## 退出对局按钮（顶部居中）：
+## 同屏模式所有人可见，点击回主界面；
+## 局域网模式仅房主可见，点击后房客被一起拉回选专业界面（保持连接）。
+func _build_exit_button() -> void:
+	if GameState.networked and not _is_host():
+		return
+	var exit_button := Button.new()
+	exit_button.text = "退出对局"
+	exit_button.focus_mode = Control.FOCUS_NONE
+	exit_button.custom_minimum_size = Vector2(120.0, 34.0)
+	exit_button.anchor_left = 0.5
+	exit_button.anchor_right = 0.5
+	exit_button.offset_left = -60.0
+	exit_button.offset_right = 60.0
+	exit_button.offset_top = 12.0
+	exit_button.offset_bottom = 46.0
+	exit_button.pressed.connect(_on_exit_pressed)
+	UIStyle.style_ghost_button(exit_button, 15)
+	add_child(exit_button)
+
+
+## 房主判断直接用 NetworkManager（autoload，HUD 构建时 MatchSync.setup 还没跑）。
+func _is_host() -> bool:
+	return NetworkManager.is_server()
+
+
+func _on_exit_pressed() -> void:
+	AudioManager.play("ui_click")
+	if GameState.networked:
+		# 局域网：房主广播，两端一起回选专业界面（保持连接）
+		var sync := get_node_or_null("/root/Main/MatchSync")
+		if sync != null and sync.has_method("request_back_to_select"):
+			sync.request_back_to_select()
+		else:
+			get_tree().change_scene_to_file("res://scenes/character_select.tscn")
+	else:
+		GameState.networked = false
+		get_tree().change_scene_to_file("res://scenes/title.tscn")
 
 
 func _process(_delta: float) -> void:
@@ -96,6 +140,9 @@ func _draw_player(fighter: Fighter, origin: Vector2, font: Font) -> void:
 	for i in 3:
 		total_cds.append(fighter.get_skill_cooldown_total(i))
 		remaining_cds.append(fighter.get_skill_cooldown(i))
+	# L 槽位（index 3）：充能制，用「剩余充能缺口」当倒计时显示
+	total_cds[3] = fighter.L_CHARGE_MAX
+	remaining_cds[3] = fighter.L_CHARGE_MAX - fighter.get_l_charge()
 
 	for i in 4:
 		var px := x + float(i) * (PIP_WIDTH + 8.0)
@@ -107,17 +154,26 @@ func _draw_player(fighter: Fighter, origin: Vector2, font: Font) -> void:
 			var fill_height := PIP_HEIGHT * (remaining / total)
 			draw_rect(
 				Rect2(px, pip_y + PIP_HEIGHT - fill_height, PIP_WIDTH, fill_height),
-				Color(0.12, 0.18, 0.4, 0.85), true
+				Color(0.12, 0.18, 0.4, 0.85) if i < 3 else Color(0.55, 0.35, 0.08, 0.85), true
 			)
 		draw_rect(Rect2(px, pip_y, PIP_WIDTH, PIP_HEIGHT), Color(1, 1, 1, 0.22), false, 1.0)
 		var text_color := Color(1, 1, 1, 0.95) if is_ready else Color(1, 1, 1, 0.45)
 		draw_string(font, Vector2(px + 4.0, pip_y + 14.0), "[%s]" % keys[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, text_color)
 		draw_string(font, Vector2(px + 4.0, pip_y + 30.0), str(labels[i]), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, text_color)
 		if not is_ready:
-			draw_string(
-				font, Vector2(px + PIP_WIDTH - 24.0, pip_y + 14.0),
-				"%.1f" % remaining, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1, 0.85, 0.4, 0.9)
-			)
+			if i == 3:
+				# 充能百分比
+				var charge_ratio := int(100.0 * (1.0 - remaining / total))
+				draw_string(
+					font, Vector2(px + PIP_WIDTH - 40.0, pip_y + 14.0),
+					"%d%%" % charge_ratio, HORIZONTAL_ALIGNMENT_LEFT, -1, 11,
+					Color(1.0, 0.85, 0.4, 0.9)
+				)
+			else:
+				draw_string(
+					font, Vector2(px + PIP_WIDTH - 24.0, pip_y + 14.0),
+					"%.1f" % remaining, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1, 0.85, 0.4, 0.9)
+				)
 
 	if fighter.is_blocking():
 		draw_string(font, Vector2(x, pip_y + PIP_HEIGHT + 16.0), "格挡中", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.6, 0.85, 1.0))

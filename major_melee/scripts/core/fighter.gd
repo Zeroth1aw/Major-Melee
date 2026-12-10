@@ -116,6 +116,9 @@ const CHARACTER_VISUAL_SCENES := {
 	&"traffic": preload("res://scenes/characters/traffic_visual.tscn"),
 }
 
+const GameState = preload("res://scripts/core/game_state.gd")
+const INTERDISCIPLINARY_ID := &"interdisciplinary"
+
 # --- 可调导出项（在场景检查器里也能改） -------------------------------------
 @export var player_index := 1                  # 1 = P1，2 = P2（决定读哪套输入）
 @export var character_id: StringName = &"civil" # 专业 id，对应 CharacterDB 里的条目
@@ -148,6 +151,18 @@ var _skill_cast_slot := -1
 var _skill_cast_timer := 0.0
 var _skill_hit := false
 var _skill_cooldowns: Array[float] = [0.0, 0.0, 0.0]  # 三个技能各自的剩余冷却
+# --- L 技能充能制 ---
+# L 不再走冷却：普攻/技能命中充能，充满才能释放，施放后清零。
+const L_CHARGE_MAX := 100.0
+const L_CHARGE_PER_HIT := 10.0    # 每次命中充能（方案 A：统一命中充能）
+const L_CHARGE_START := 30.0      # 开局自带充能
+var _l_charge := L_CHARGE_START
+var _l_hint_time := 0.0           # 「充能不足」头顶提示剩余时间
+var _was_on_floor := true         # 上一帧是否在地面（落地音效用）
+var _death_visual: Node = null    # 死亡时被放倒的视觉层（重置时恢复）
+var _death_rotation := 0.0        # 放倒前的原始旋转
+var _extra_skill_keys: Array[StringName] = []  # 交叉工程的技能选择（原角色id_槽位），空 = 非交叉工程或未选
+var _skill_ghost: SkillGhost = null            # 交叉工程施法时的原角色幽灵视觉层
 var _hitstun := 0.0
 var _buffs: Array[Dictionary] = []  # 增益列表：{id, remaining, defense_bonus, speed_mult}
 
@@ -186,6 +201,16 @@ var _red_light_time := 0.0         # J 红灯剩余时间（>0 时红灯生效�
 var _ticket_hits := 0              # 本次红灯已造成的罚单次数
 var _ticket_cd := 0.0              # 罚单扣血间隔
 
+# --- 联机支持（局域网对战） -------------------------------------------------
+var is_network_remote := false     # 客户端上的远端视图：不模拟，只插值服务器快照
+var _snap_position := Vector2.ZERO # 服务器快照位置（插值目标）
+var _snap_velocity := Vector2.ZERO
+var _snap_facing := 1
+var _snap_health := 0.0
+var _snap_state := State.IDLE
+var _snap_is_dead := false
+var _remote_interp_speed := 18.0   # 远端位置插值速度（越大越跟手、越易抖）
+
 
 func _ready() -> void:
 	add_to_group("fighters")
@@ -221,6 +246,8 @@ func _tick_combat_timers(delta: float) -> void:
 		_stun_time = maxf(_stun_time - delta, 0.0)
 	if _sigma_fail_time > 0.0:
 		_sigma_fail_time = maxf(_sigma_fail_time - delta, 0.0)
+	if _l_hint_time > 0.0:
+		_l_hint_time = maxf(_l_hint_time - delta, 0.0)
 	if _phantom:
 		_phantom_time = maxf(_phantom_time - delta, 0.0)
 		if _phantom_time <= 0.0:
@@ -233,16 +260,21 @@ func _tick_combat_timers(delta: float) -> void:
 func _physics_process(delta: float) -> void:
 	if data == null:
 		return
+	# 联机：远端视图不模拟，只平滑插值到服务器快照位置
+	if is_network_remote:
+		position = position.lerp(_snap_position, clampf(delta * _remote_interp_speed, 0.0, 1.0))
+		return
 	_tick_combat_timers(delta)
 
 	# 交通工程 J：红灯立起期间，持续检测朝我方移动的敌人（吃罚单）
 	if _red_light_time > 0.0:
 		_update_red_light(delta)
 
-	# 坐在塔吊顶上操作：锁定位置，不响应移动/重力/输入
+	# 坐在塔吊顶上操作：锁定位置，A/D 转发为控制大臂摆动
 	if _crane_mounted:
 		if _crane != null and is_instance_valid(_crane):
 			global_position = _crane.top_position()
+			_crane.set_aim_axis(input_axis)
 		velocity = Vector2.ZERO
 		return
 
@@ -326,15 +358,94 @@ func _physics_process(delta: float) -> void:
 	if is_on_floor():
 		_jumps_used = 0
 		_coyote_timer = COYOTE_TIME
+		if not _was_on_floor and velocity.y >= 0.0:
+			AudioManager.play("land")
+		_was_on_floor = true
 		if _pending_fall_damage > 0.0:
 			var fall_damage := _pending_fall_damage
 			_pending_fall_damage = 0.0
 			take_true_damage(fall_damage)
 	else:
 		_coyote_timer = maxf(_coyote_timer - delta, 0.0)
+		_was_on_floor = false
 
 	_refresh_locomotion()
 	_apply_facing()
+
+
+# ============================================================================
+# 联机：快照读/写
+# ============================================================================
+
+## 服务器用：把当前状态打包成可网络传输的快照。
+func get_network_snapshot() -> Dictionary:
+	return {
+		"px": position.x, "py": position.y,
+		"vx": velocity.x, "vy": velocity.y,
+		"f": facing,
+		"h": health,
+		"s": int(state),
+		"d": is_dead,
+		"cd": [_skill_cooldowns[0], _skill_cooldowns[1], _skill_cooldowns[2]],
+		"lc": _l_charge,
+		"acd": _attack_cd,
+		"buffs": _buffs,
+		"bug": _bug_time,
+		"disc": _disconnect_time,
+		"wet": _wet_time,
+		"stun": _stun_time,
+		"sigma": _sigma_stacks,
+		"sfail": _sigma_fail_time,
+		"blade": code_blade_active,
+		"gun": _stun_gun_out,
+		"phantom": _phantom,
+		"red": _red_light_time,
+	}
+
+
+## 客户端用：应用服务器快照（远端视图会在 _physics_process 里插值到目标位置）。
+func apply_network_snapshot(snap: Dictionary) -> void:
+	_snap_position = Vector2(float(snap.get("px", position.x)), float(snap.get("py", position.y)))
+	_snap_velocity = Vector2(float(snap.get("vx", 0.0)), float(snap.get("vy", 0.0)))
+	var f := int(snap.get("f", facing))
+	if f != facing:
+		facing = f
+		_apply_facing()
+	var h := float(snap.get("h", health))
+	if not is_equal_approx(h, health):
+		health = h
+		health_changed.emit(health, data.max_health if data != null else 100.0)
+	var s := int(snap.get("s", int(state)))
+	if s != int(state):
+		var new_state: State = s as State
+		_set_state(new_state, true)
+	var d := bool(snap.get("d", is_dead))
+	if d != is_dead:
+		is_dead = d
+		if d:
+			died.emit(self)
+
+	# --- 阶段 2：技能冷却 / 增益 / 状态（HUD 与状态图标每帧轮询，设好字段即可） ---
+	_attack_cd = float(snap.get("acd", _attack_cd))
+	var cd: Array = snap.get("cd", [])
+	for i in mini(3, cd.size()):
+		_skill_cooldowns[i] = float(cd[i])
+	_l_charge = float(snap.get("lc", _l_charge))
+	var buffs: Array = snap.get("buffs", [])
+	_buffs.clear()
+	for b in buffs:
+		if b is Dictionary:
+			_buffs.append(b)
+	_bug_time = float(snap.get("bug", _bug_time))
+	_disconnect_time = float(snap.get("disc", _disconnect_time))
+	_wet_time = float(snap.get("wet", _wet_time))
+	_stun_time = float(snap.get("stun", _stun_time))
+	_sigma_stacks = int(snap.get("sigma", _sigma_stacks))
+	_sigma_fail_time = float(snap.get("sfail", _sigma_fail_time))
+	code_blade_active = bool(snap.get("blade", code_blade_active))
+	_stun_gun_out = bool(snap.get("gun", _stun_gun_out))
+	_phantom = bool(snap.get("phantom", _phantom))
+	_red_light_time = float(snap.get("red", _red_light_time))
 
 
 # ============================================================================
@@ -349,9 +460,14 @@ func setup_character(id: StringName, keep_health := false) -> void:
 		return
 	character_id = id
 	data = new_data
+	_extra_skill_keys = []
+	if id == INTERDISCIPLINARY_ID:
+		_apply_interdisciplinary_skills()
 	if not keep_health or health <= 0.0:
 		health = data.max_health
 	_attack_cd = 0.0
+	_l_charge = L_CHARGE_START
+	_l_hint_time = 0.0
 	_skill_cooldowns = [0.0, 0.0, 0.0]
 	_buffs.clear()
 	_jumps_used = 0
@@ -361,6 +477,40 @@ func setup_character(id: StringName, keep_health := false) -> void:
 	_set_state(State.IDLE, true)
 	health_changed.emit(health, data.max_health)
 	buffs_changed.emit()
+	# 幽灵层放在本体视觉之后创建，保证画在火柴人上面
+	if id == INTERDISCIPLINARY_ID and _extra_skill_keys.size() == 3:
+		_skill_ghost = SkillGhost.new()
+		_skill_ghost.setup(self, _extra_skill_keys)
+		add_child(_skill_ghost)
+
+
+## 交叉工程：按玩家在选技能界面的选择，借用原角色的技能数值，
+## 并创建原角色视觉层的「半透明幽灵」用于施法动画。
+func _apply_interdisciplinary_skills() -> void:
+	# 清掉旧幽灵（setup_character 可能被多次调用）
+	if _skill_ghost != null:
+		remove_child(_skill_ghost)
+		_skill_ghost.queue_free()
+		_skill_ghost = null
+	var skills := GameState.get_extra_skills(player_index)
+	if skills.size() != 3:
+		return
+	_extra_skill_keys = skills.duplicate()
+	# 复制一份自己的数值表，把三个技能槽的字段换成原角色的
+	var override: CharacterData = data.duplicate()
+	var max_reach := data.skill_reach
+	for slot in 3:
+		var entry := SkillCatalog.get_entry(skills[slot])
+		if entry.is_empty():
+			push_error("Fighter: unknown extra skill '%s'" % skills[slot])
+			return
+		var origin := CharacterDB.get_data(entry["char_id"])
+		override.skill_names[slot] = origin.skill_names[slot]
+		override.skill_cooldowns[slot] = origin.skill_cooldowns[slot]
+		override.skill_damages[slot] = origin.skill_damages[slot]
+		max_reach = maxf(max_reach, origin.skill_reach)
+	override.skill_reach = max_reach
+	data = override
 
 
 ## 把本角色交给 Visual 节点（火柴人或角色专属视觉层）
@@ -412,6 +562,10 @@ func request_jump() -> void:
 
 
 func request_attack() -> void:
+	# 坐在塔吊上：普攻键 = 发射抓钩（黄金矿工式）
+	if _crane_mounted and _crane != null and is_instance_valid(_crane):
+		_crane.try_launch_hook()
+		return
 	if _can_act():
 		if _phantom:
 			_exit_phantom()
@@ -431,6 +585,11 @@ func request_skill(slot: int) -> void:
 	if character_id == &"electronic" and slot == 1 and _stun_gun_out:
 		_stun_gun_out = false
 		return
+	# L 充能制：充满才能释放，不足时头顶闪提示
+	if slot == 2 and _l_charge < L_CHARGE_MAX:
+		_l_hint_time = 1.2
+		AudioManager.play("l_deny")
+		return
 	if not (_can_act() and _skill_cooldowns[slot] <= 0.0):
 		return
 	# 交通工程 K 虚化：使用任何技能都会退出虚化并开始该技能冷却
@@ -449,6 +608,34 @@ func request_skill(slot: int) -> void:
 			skill_failed.emit(slot, stacks_before)
 			return
 	_pending_skill = slot
+	if slot == 2:
+		_l_charge = 0.0  # 施法成功，消耗全部充能
+
+
+# --- L 充能 ------------------------------------------------------------------
+
+func _add_l_charge(amount: float) -> void:
+	var before := _l_charge
+	_l_charge = minf(_l_charge + amount, L_CHARGE_MAX)
+	if before < L_CHARGE_MAX and _l_charge >= L_CHARGE_MAX:
+		AudioManager.play("l_ready")
+
+
+## 主动充能入口（给 σ / bug 这类 0 伤害命中的技能手动调用）。
+func add_l_charge(amount: float) -> void:
+	_add_l_charge(amount)
+
+
+func get_l_charge() -> float:
+	return _l_charge
+
+
+func is_l_ready() -> bool:
+	return _l_charge >= L_CHARGE_MAX
+
+
+func get_l_charge_hint() -> float:
+	return _l_hint_time
 
 
 ## 当前是否可以发起新动作（受击/死亡/格挡/操作塔吊/断网/操作电脑中不行）
@@ -587,6 +774,34 @@ func on_crane_collapsing(crane: TowerCrane, timed := false) -> void:
 	_skill_cooldowns[2] = _skill_total(2)
 	cooldown_changed.emit(2, _skill_cooldowns[2], _skill_total(2))
 	_set_state(State.FALL)
+
+
+## 抓钩/塔吊把角色从高处放下时挂起摔落伤害，落地时结算（take_true_damage）
+func queue_fall_damage(amount: float) -> void:
+	_pending_fall_damage = amount
+
+
+## 提前解除眩晕（抓钩放下敌人时调用）
+func clear_stun() -> void:
+	_stun_time = 0.0
+
+
+## 死亡姿势：把视觉层放倒在地（待机动画趴在地上）。
+## 视觉层声明了 handles_death_pose = true 的（工程管理自带倒地旋转）跳过。
+func _apply_death_pose() -> void:
+	var v := _active_visual()
+	if v == null or v.get("handles_death_pose") == true:
+		return
+	_death_visual = v
+	_death_rotation = v.rotation
+	v.rotation = -PI / 2.0 * facing   # 头朝背后方向倒下
+
+
+func _clear_death_pose() -> void:
+	if _death_visual != null and is_instance_valid(_death_visual):
+		_death_visual.rotation = _death_rotation
+	_death_visual = null
+	_death_rotation = 0.0
 
 
 # ============================================================================
@@ -767,6 +982,7 @@ func _try_jump() -> void:
 
 func _do_jump(which: int) -> void:
 	velocity.y = -data.jump_velocity
+	AudioManager.play("jump")
 	_jumps_used = which + 1
 	_jump_buffer = 0.0
 	_coyote_timer = 0.0
@@ -833,6 +1049,7 @@ func _start_attack(stun := false) -> void:
 	_attack_hit = false
 	_stun_shot = stun
 	_set_state(State.ATTACK)
+	AudioManager.play("swing")
 
 
 ## 电击枪开枪结束（命中与否都算）：收起枪并开始技能冷却
@@ -859,6 +1076,7 @@ func _start_skill(slot: int) -> void:
 		_skill_cooldowns[slot] = _skill_total(slot)
 		cooldown_changed.emit(slot, _skill_cooldowns[slot], _skill_total(slot))
 	_set_state(State.SKILL)
+	AudioManager.play("skill_cast")
 	skill_activated.emit(slot, _skill_name(slot))
 
 
@@ -899,8 +1117,12 @@ func _update_action_timers(delta: float) -> void:
 
 ## ★ 各专业技能效果写在这里 ★
 ## 用 "<角色id>_<槽位>" 判断，例如 software_0 = 软件工程 技能 1（J）。
+## 交叉工程：槽位键换成玩家选中的原版技能键（如 civil_0），直接复用原实现；
+## 技能数值（冷却/伤害/技能名）已在 setup_character 里覆盖成本角色数据。
 func _resolve_skill(slot: int) -> void:
 	var theme_id := String(character_id) + "_" + str(slot)
+	if character_id == INTERDISCIPLINARY_ID and _extra_skill_keys.size() == 3:
+		theme_id = String(_extra_skill_keys[slot])
 	match theme_id:
 		"electronic_0":  # J 电磁脉冲：范围伤害 + 断网
 			_emp_blast()
@@ -938,32 +1160,11 @@ func _resolve_skill(slot: int) -> void:
 			_enter_phantom()
 		"traffic_2":     # L 大货车：召唤货车直线撞击
 			_summon_truck()
-		"interdisciplinary_0": # J Paradigm Fusion: brief post-hit enhancement
-			_add_interdisciplinary_synergy()
-		"interdisciplinary_1": # K Collaborative Project: brief mobility and defense boost
-			_add_interdisciplinary_teamwork()
-		"interdisciplinary_2": # L Cross-disciplinary Breakthrough: heavy melee hit
-			_add_interdisciplinary_breakthrough()
 	var damage := _skill_damage(slot)
 	if damage > 0.0:
 		_perform_melee(
 			damage, data.skill_reach, data.attack_height, data.attack_knockback * 1.4
 		)
-
-
-## Interdisciplinary J: paradigm fusion. Damage uses the shared data path, with a brief synergy buff.
-func _add_interdisciplinary_synergy() -> void:
-	add_buff("interdisciplinary_synergy", 3.0, 0.05, 1.10, 1.10)
-
-
-## Interdisciplinary K: collaborative project. A utility skill with no shared damage payload.
-func _add_interdisciplinary_teamwork() -> void:
-	add_buff("interdisciplinary_teamwork", 4.0, 0.15, 1.25, 1.0)
-
-
-## Interdisciplinary L: cross-disciplinary breakthrough. Damage and knockback use the shared data path, with a brief rush buff.
-func _add_interdisciplinary_breakthrough() -> void:
-	add_buff("interdisciplinary_breakthrough", 1.2, 0.0, 1.35, 1.20)
 
 
 ## J：朝面朝方向水平投掷一只 bug 瓢虫
@@ -1359,7 +1560,7 @@ func get_damage_reduction() -> float:
 ## 受到伤害。最终伤害 = 原始伤害 × (1 - 减伤率)，并附加击退与受击硬直。
 ## 调用方若在打之前 set_meta("no_hitstun_damage", true)，则只掉血 + 轻微位移、
 ## 不进入 HIT 状态（召唤物的小额攻击用这个，否则几个工人围着会把角色硬直钉死）。
-func take_damage(amount: float, attacker: Fighter = null, knockback := Vector2.ZERO) -> void:
+func take_damage(amount: float, attacker: Fighter = null, knockback := Vector2.ZERO, charge := true) -> void:
 	if is_dead or data == null or amount <= 0.0:
 		return
 	# 交通工程 K 虚化：免疫一切伤害
@@ -1375,6 +1576,11 @@ func take_damage(amount: float, attacker: Fighter = null, knockback := Vector2.Z
 	damaged.emit(final_amount, attacker)
 	health_changed.emit(health, data.max_health)
 	velocity += knockback
+	# L 充能制：有效命中给攻击方充能（L 技能产物通过 charge=false 豁免，避免 L 养 L）
+	if charge and attacker != null and attacker != self:
+		attacker._add_l_charge(L_CHARGE_PER_HIT)
+	# 受击音效：格挡成功是金属声，否则受伤
+	AudioManager.play("block" if _block_held else "hurt")
 	if health <= 0.0:
 		_die()
 		return
@@ -1465,6 +1671,7 @@ func _die() -> void:
 	if is_dead:
 		return
 	is_dead = true
+	AudioManager.play("die")
 	health = 0.0
 	velocity = Vector2.ZERO
 	_block_held = false
@@ -1478,12 +1685,14 @@ func _die() -> void:
 	_stun_shot = false
 	_set_state(State.DEAD)
 	died.emit(self)
+	_apply_death_pose()
 
 
 ## 回合重置：回到出生点、满血、清冷却、增益与 BUG
 func reset_round() -> void:
 	if data == null:
 		return
+	_clear_death_pose()
 	is_dead = false
 	global_position = _spawn_position
 	velocity = Vector2.ZERO
@@ -1503,6 +1712,8 @@ func reset_round() -> void:
 	_hitstun = 0.0
 	_buffs.clear()
 	_skill_cooldowns = [0.0, 0.0, 0.0]
+	_l_charge = L_CHARGE_START
+	_l_hint_time = 0.0
 	_bug_time = 0.0
 	if code_blade_active:
 		code_blade_active = false
@@ -1648,6 +1859,8 @@ func is_blocking() -> bool:
 
 
 func _skill_total(slot: int) -> float:
+	if slot == 2:
+		return 0.0  # L 充能制：无冷却（原冷却数据保留但不再使用）
 	if data == null or slot < 0 or slot >= data.skill_cooldowns.size():
 		return 0.0
 	return data.skill_cooldowns[slot]

@@ -46,7 +46,7 @@ func _process(delta: float) -> void:
 		var dy := absf(other.global_position.y - global_position.y)
 		if dx < HALF_W and dy < HALF_H:
 			_hit[other] = true
-			other.take_damage(DAMAGE, owner_fighter, Vector2(facing * KNOCKBACK_X, KNOCKBACK_Y))
+			other.take_damage(DAMAGE, owner_fighter, Vector2(facing * KNOCKBACK_X, KNOCKBACK_Y), false)
 			other.apply_stun(STUN_DURATION)
 
 	if global_position.x < -300.0 or global_position.x > 1500.0:
