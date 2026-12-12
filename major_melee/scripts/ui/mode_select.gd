@@ -2,7 +2,6 @@ extends Control
 ## 选择联机方式界面：同屏联机 / 局域网联机 / 服务器联机（待开发，置灰）。
 
 const UIStyle = preload("res://scripts/ui/ui_style.gd")
-const GameState = preload("res://scripts/core/game_state.gd")
 
 
 func _ready() -> void:
@@ -80,13 +79,11 @@ func _make_mode_button(text: String, hint: String, pressed: Callable, disabled :
 
 func _on_local_pressed() -> void:
 	AudioManager.play("ui_confirm")
-	GameState.networked = false
 	get_tree().change_scene_to_file("res://scenes/character_select.tscn")
 
 
 func _on_lan_pressed() -> void:
 	AudioManager.play("ui_confirm")
-	GameState.networked = true
 	get_tree().change_scene_to_file("res://scenes/lobby.tscn")
 
 

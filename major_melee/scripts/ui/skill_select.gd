@@ -181,7 +181,10 @@ func _on_confirm_pressed() -> void:
 		return
 	AudioManager.play("ui_confirm")
 	var skills: Array[StringName] = [_picked[0], _picked[1], _picked[2]]
-	GameState.set_extra_skills(GameState.skill_pick_player, skills)
+	if NetworkManager.is_online():
+		MatchSession.choose(SkillCatalog.INTERDISCIPLINARY_ID, skills)
+	else:
+		GameState.set_pick(GameState.skill_pick_player, SkillCatalog.INTERDISCIPLINARY_ID, skills)
 	get_tree().change_scene_to_file("res://scenes/character_select.tscn")
 
 

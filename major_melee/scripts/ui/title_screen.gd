@@ -8,9 +8,17 @@ const GameState = preload("res://scripts/core/game_state.gd")
 
 
 func _ready() -> void:
+	if NetworkManager.dedicated:
+		return
 	theme = UIStyle.theme()
-	GameState.reset_all()
+	GameState.reset()
 	_build()
+	if not MatchSession.notice.is_empty():
+		var message := AcceptDialog.new()
+		message.dialog_text = MatchSession.notice
+		MatchSession.notice = ""
+		add_child(message)
+		message.popup_centered()
 
 
 func _build() -> void:

@@ -1,5 +1,5 @@
 class_name WhaleOrbit
-extends Node2D
+extends ArenaEntity
 ## 海洋与水利 K：召唤鲸鱼绕着自己转圈。
 ##
 ## 规则：
@@ -34,7 +34,7 @@ func _ready() -> void:
 	z_index = 8
 
 
-func _process(delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	_time += delta
 	if caster != null and is_instance_valid(caster):
 		global_position = caster.global_position
@@ -141,3 +141,12 @@ func _draw_whale(pos: Vector2, dir: float, seed_idx: float) -> void:
 	var spout := pos + Vector2(length * 0.25 * dir, -height)
 	draw_line(spout, spout + Vector2(0.0, -spray_h), Color(0.85, 0.95, 1.0, 0.75), 1.4, true)
 	draw_circle(spout + Vector2(0.0, -spray_h), 2.0, Color(0.9, 0.97, 1.0, 0.7))
+
+
+func capture_view() -> Array:
+	return [_time, _duration]
+
+
+func apply_view(values: Array) -> void:
+	_time = values[0]
+	_duration = values[1]

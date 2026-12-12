@@ -3,7 +3,6 @@ extends Control
 ## skills), active buffs and a control hint. Drawn directly, so it stays cheap
 ## and easy to replace with a proper Control-based layout later.
 
-const GameState = preload("res://scripts/core/game_state.gd")
 const UIStyle = preload("res://scripts/ui/ui_style.gd")
 
 const BAR_WIDTH := 380.0
@@ -15,6 +14,8 @@ var _fighters: Array[Fighter] = []
 
 
 func _ready() -> void:
+	if NetworkManager.dedicated:
+		return
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_refresh_fighters()
 	_build_exit_button()
@@ -24,8 +25,6 @@ func _ready() -> void:
 ## 同屏模式所有人可见，点击回主界面；
 ## 局域网模式仅房主可见，点击后房客被一起拉回选专业界面（保持连接）。
 func _build_exit_button() -> void:
-	if GameState.networked and not _is_host():
-		return
 	var exit_button := Button.new()
 	exit_button.text = "退出对局"
 	exit_button.focus_mode = Control.FOCUS_NONE
@@ -41,23 +40,12 @@ func _build_exit_button() -> void:
 	add_child(exit_button)
 
 
-## 房主判断直接用 NetworkManager（autoload，HUD 构建时 MatchSync.setup 还没跑）。
-func _is_host() -> bool:
-	return NetworkManager.is_server()
-
-
 func _on_exit_pressed() -> void:
 	AudioManager.play("ui_click")
-	if GameState.networked:
-		# 局域网：房主广播，两端一起回选专业界面（保持连接）
-		var sync := get_node_or_null("/root/Main/MatchSync")
-		if sync != null and sync.has_method("request_back_to_select"):
-			sync.request_back_to_select()
-		else:
-			get_tree().change_scene_to_file("res://scenes/character_select.tscn")
+	if NetworkManager.is_online():
+		MatchSession.reselect()
 	else:
-		GameState.networked = false
-		get_tree().change_scene_to_file("res://scenes/title.tscn")
+		MatchSession.leave()
 
 
 func _process(_delta: float) -> void:
@@ -109,7 +97,7 @@ func _draw_player(fighter: Fighter, origin: Vector2, font: Font) -> void:
 	var buff_x := x
 	for buff in fighter.get_buffs():
 		var buff_id := String(buff.get("id", ""))
-		if buff_id == "海之眷顾":
+		if buff_id == FighterBuffs.SEA_BLESSING:
 			# 海之眷顾用图标显示（模仿 MC 的 buff 图标）
 			_draw_blessing_icon(Vector2(buff_x, row_y), float(buff.get("remaining", 0.0)), font)
 			buff_x += 56.0

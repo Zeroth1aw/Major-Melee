@@ -1,5 +1,5 @@
 class_name BugProjectile
-extends Node2D
+extends ArenaEntity
 ## 软件工程 J 技能：沿水平直线飞行的一只「bug 瓢虫」。
 ## 外观是瓢虫 + 调试符号；命中敌人后对方进入 BUG 状态 10 秒
 ## （左右移动互换、攻击/格挡互换），自己不受影响。
@@ -63,3 +63,12 @@ func _draw() -> void:
 	var font := ThemeDB.fallback_font
 	draw_string(font, Vector2(-13.0, -13.0), "</>", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.8, 1.0, 0.8, 0.95))
 	draw_circle(Vector2(-direction * 11.0, -3.0), 1.2, Color(1, 1, 1))
+
+
+func capture_view() -> Array:
+	return [direction, _time]
+
+
+func apply_view(values: Array) -> void:
+	direction = values[0]
+	_time = values[1]

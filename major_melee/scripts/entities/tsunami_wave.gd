@@ -1,5 +1,5 @@
 class_name TsunamiWave
-extends Node2D
+extends ArenaEntity
 ## 海洋与水利 J：从角色一直延展到地图末端的正弦波。
 ##
 ## 规则：
@@ -42,7 +42,7 @@ func _ready() -> void:
 	z_index = 12
 
 
-func _process(delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	_time += delta
 
 	if _total <= 0.0:
@@ -155,3 +155,16 @@ func _draw() -> void:
 			Color(0.9, 0.97, 1.0, 0.8 * alpha), 4.0, true)
 	draw_circle(front + Vector2(0.0, -(BASE_HEIGHT + WAVE_AMPLITUDE)), 6.0,
 			Color(0.95, 0.98, 1.0, 0.6 * alpha))
+
+
+func capture_view() -> Array:
+	return [direction, _time, _progress, _total, _hold, _fading]
+
+
+func apply_view(values: Array) -> void:
+	direction = values[0]
+	_time = values[1]
+	_progress = values[2]
+	_total = values[3]
+	_hold = values[4]
+	_fading = values[5]

@@ -1,5 +1,5 @@
 class_name TowerCrane
-extends Node2D
+extends ArenaEntity
 ## 土木工程 L 技能：原地变成一座塔吊。
 ##
 ## 规则：
@@ -323,3 +323,21 @@ func _draw_hp_bar() -> void:
 		Rect2(-bar_w * 0.5 + 1.0, y + 1.0, (bar_w - 2.0) * hp / MAX_HP, 6.0),
 		Color("#5ee08a"), true
 	)
+
+
+func capture_view() -> Array:
+	return [hp, _time, _lifetime, _arm_aim, _collapsing, _collapse_time, _hit_flash, _hook_state, _hook_dir, _hook_len, _relaunch_cd]
+
+
+func apply_view(values: Array) -> void:
+	hp = values[0]
+	_time = values[1]
+	_lifetime = values[2]
+	_arm_aim = values[3]
+	_collapsing = values[4]
+	_collapse_time = values[5]
+	_hit_flash = values[6]
+	_hook_state = values[7]
+	_hook_dir = values[8]
+	_hook_len = values[9]
+	_relaunch_cd = values[10]

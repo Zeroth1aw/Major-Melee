@@ -6,7 +6,6 @@ extends Control
 ## 加入房间：输入房主 IP 后「搜索房间并加入」；加入成功后等待房主开始选专业。
 
 const UIStyle = preload("res://scripts/ui/ui_style.gd")
-const GameState = preload("res://scripts/core/game_state.gd")
 
 var _status_label: Label
 var _player_list_label: Label
@@ -27,7 +26,6 @@ var _search_button: Button
 
 var _back_button: Button
 var _join_started_ms := 0   # 发起加入的时刻（0=未在连接），用于超时判断
-var _guest_joined := false  # 房主视角：房客是否已加入
 
 
 func _ready() -> void:
@@ -40,6 +38,13 @@ func _ready() -> void:
 	NetworkManager.server_left.connect(_on_server_left)
 	_build()
 	_show_entry()
+	if NetworkManager.is_server():
+		_on_host_started(NetworkManager.port)
+		if NetworkManager.full():
+			_on_peer_joined(0)
+	elif NetworkManager.is_online():
+		_show_join_view()
+		_on_join_succeeded()
 
 
 func _build() -> void:
@@ -146,7 +151,7 @@ func _build() -> void:
 	box.add_child(_join_view)
 
 	var ip_label := Label.new()
-	ip_label.text = "房主 IP（默认端口 %d）" % NetworkManager.DEFAULT_PORT
+	ip_label.text = "服务器 IP 或 IP:端口（默认端口 %d）" % NetworkManager.DEFAULT_PORT
 	ip_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ip_label.add_theme_font_size_override("font_size", 14)
 	ip_label.add_theme_color_override("font_color", UIStyle.MUTED_COLOR)
@@ -232,10 +237,15 @@ func _on_search_pressed() -> void:
 	if ip.is_empty():
 		_status_label.text = "请先输入房主 IP"
 		return
+	var parts := ip.split(":", true, 1)
+	var number := int(parts[1]) if parts.size() == 2 else NetworkManager.DEFAULT_PORT
+	if parts[0].is_empty() or (parts.size() == 2 and not parts[1].is_valid_int()) or number < 1 or number > 65535:
+		_status_label.text = "Enter a host or host:port"
+		return
 	_search_button.disabled = true
-	NetworkManager.join(ip, NetworkManager.DEFAULT_PORT)
 	_join_started_ms = Time.get_ticks_msec()
-	_status_label.text = "正在搜索房间 %s:%d …" % [ip, NetworkManager.DEFAULT_PORT]
+	_status_label.text = "Connecting..."
+	NetworkManager.join(parts[0], number)
 
 
 func _on_ip_copy_pressed(ip: String) -> void:
@@ -244,34 +254,13 @@ func _on_ip_copy_pressed(ip: String) -> void:
 
 
 func _on_start_select_pressed() -> void:
-	if not NetworkManager.is_server():
-		return
-	if not _guest_joined:
-		return
-	_net_goto_select.rpc()
+	MatchSession.begin_selection()
 
 
 func _on_back_pressed() -> void:
-	AudioManager.play("ui_back")
-	if NetworkManager.is_online():
-		NetworkManager.disconnect_peer()
-	GameState.networked = false
-	get_tree().change_scene_to_file("res://scenes/title.tscn")
+	MatchSession.leave()
 
 
-# --- 进入选专业 ---
-func _enter_select() -> void:
-	GameState.networked = true
-	get_tree().change_scene_to_file("res://scenes/character_select.tscn")
-
-
-# --- RPC ---
-@rpc("authority", "call_local", "reliable")
-func _net_goto_select() -> void:
-	_enter_select()
-
-
-# --- NetworkManager 信号 ---
 func _on_host_started(_port: int) -> void:
 	_show_host_view()
 	_status_label.text = "房间已创建（端口 %d），等待房客加入…" % NetworkManager.port
@@ -281,8 +270,8 @@ func _on_join_succeeded() -> void:
 	AudioManager.play("ui_confirm")
 	_join_started_ms = 0
 	_search_button.disabled = true
-	_status_label.text = "已加入房间，等待房主开始选专业…"
-	_player_list_label.text = "已连接玩家：房主、我"
+	_status_label.text = "已加入房间，等待选人…"
+	_player_list_label.text = "等待对局开始"
 
 
 func _on_join_failed(reason: String) -> void:
@@ -292,14 +281,12 @@ func _on_join_failed(reason: String) -> void:
 
 
 func _on_peer_joined(_peer_id: int) -> void:
-	_guest_joined = true
 	_status_label.text = "房客已加入！点击「开始选专业」进入选专业界面。"
 	_start_select_button.visible = true
 	_player_list_label.text = "已连接玩家：房主、房客"
 
 
 func _on_peer_left(_peer_id: int) -> void:
-	_guest_joined = false
 	_start_select_button.visible = false
 	_status_label.text = "房客已离开，继续等待新的房客加入…"
 	_player_list_label.text = "已连接玩家：房主"
@@ -320,7 +307,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 # --- 连接超时检测：加入后 8 秒仍未连上则提示并复位 ---
 func _process(_delta: float) -> void:
-	if _join_started_ms > 0 and not NetworkManager.is_online():
+	if _join_started_ms > 0:
 		if Time.get_ticks_msec() - _join_started_ms > 8000:
 			_join_started_ms = 0
 			_search_button.disabled = false

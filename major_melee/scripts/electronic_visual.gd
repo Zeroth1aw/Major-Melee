@@ -87,7 +87,7 @@ func play_anim(anim: String) -> void:
 
 	if requested == "attack":
 		_attack_time = 0.0
-		if fighter != null and fighter._stun_gun_out:
+		if fighter != null and fighter.stun_gun_out:
 			target = "stun"
 			_mode = "stun"
 		else:
@@ -114,7 +114,7 @@ func play_anim(anim: String) -> void:
 		target = requested
 		_mode = "back"
 		# 电击枪在手时：待机/跳/落保持持枪姿势；跑动时正常播放跑步动作
-		if fighter != null and fighter._stun_gun_out and requested != "dead":
+		if fighter != null and fighter.stun_gun_out and requested != "dead":
 			if requested == "run":
 				target = "stun_run"
 				_mode = "stun"
@@ -219,7 +219,7 @@ func _process(delta: float) -> void:
 			_fx.stun_burst(muzzle, _facing)
 
 	# 收枪时没有状态切换：隐藏电击枪；如果身体还停在 stun 姿势则恢复当前状态动画
-	if fighter != null and not fighter._stun_gun_out \
+	if fighter != null and not fighter.stun_gun_out \
 			and (_mode == "stun" or _mode == "stun_idle"):
 		_mode = "back"
 		_update_weapon()

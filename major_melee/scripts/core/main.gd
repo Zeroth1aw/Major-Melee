@@ -1,10 +1,4 @@
 extends Node2D
-## 对战场景入口。
-##
-## 流程：
-##   1. 从 GameState 读取双方选择的专业；直接运行本场景时回退到默认组合
-##   2. 监听 KO，短暂延迟后弹出结算面板
-##   3. 结算面板提供「直接重新开始」和「返回标题界面」
 
 const UIStyle = preload("res://scripts/ui/ui_style.gd")
 const GameState = preload("res://scripts/core/game_state.gd")
@@ -13,10 +7,9 @@ const DEFAULT_P1 := &"civil"
 const DEFAULT_P2 := &"software"
 const RESULT_DELAY := 0.9   # KO 后延迟多久弹出结算面板（秒）
 
-var _fighters: Array[Fighter] = []
+@onready var _fighters: Array[Fighter] = [$Fighter1, $Fighter2]
 var _round_over := false
-var _result_timer := 0.0
-var _winner: Fighter = null
+var _winner: Fighter
 
 var _result_layer: CanvasLayer
 var _result_title: Label
@@ -26,82 +19,58 @@ var _title_button: Button
 var _wait_hint: Label
 
 
-## 结算音效：联机按本地玩家的号位判断胜负；同屏模式默认放胜利音
-func _play_result_sound() -> void:
-	if _winner == null:
-		return
-	if GameState.networked:
-		var my_side := 1 if NetworkManager.is_server() else 2
-		AudioManager.play("win" if _winner.player_index == my_side else "lose")
-	else:
-		AudioManager.play("win")
-
-@onready var sync: MatchSync = $MatchSync
-
-
 func _ready() -> void:
-	get_tree().paused = false
-	_collect_fighters()
-	_apply_selection()
+	if NetworkManager.dedicated:
+		$HUD.queue_free()
+		$Stage.queue_free()
+		$Camera.queue_free()
+	else:
+		_build_result_panel()
+	_fighters[0].setup_character(GameState.p1_pick if GameState.p1_pick != &"" else DEFAULT_P1)
+	_fighters[1].setup_character(GameState.p2_pick if GameState.p2_pick != &"" else DEFAULT_P2)
+	MatchSync.setup(_fighters)
+	if not NetworkManager.is_online() or NetworkManager.is_server():
+		for fighter in _fighters:
+			fighter.died.connect(_on_fighter_died)
+	if NetworkManager.is_online():
+		process_mode = PROCESS_MODE_DISABLED
+		MatchSession.started.connect(_start_round)
+		MatchSession.finished.connect(_finish_round)
+		MatchSession.votes_changed.connect(_update_votes)
+		MatchSession.arena_loaded.call_deferred()
+
+
+func _start_round() -> void:
+	process_mode = PROCESS_MODE_INHERIT
+
+
+func _on_fighter_died(_fighter: Fighter) -> void:
+	if not _round_over:
+		_round_over = true
+		_resolve_round.call_deferred()
+
+
+func _resolve_round() -> void:
+	# Resolve after all hits in this tick, including a simultaneous knockout.
+	var winner := 0
 	for fighter in _fighters:
-		fighter.died.connect(_on_fighter_died)
-	_build_result_panel()
-	sync.setup.call_deferred(_fighters)
+		if not fighter.is_dead:
+			winner = fighter.player_index
+	if NetworkManager.is_online():
+		MatchSession.finish(winner, MatchSync.capture_fighters())
+	else:
+		_finish_round(winner)
 
 
-func _collect_fighters() -> void:
-	_fighters.clear()
-	for node in get_tree().get_nodes_in_group("fighters"):
-		if node is Fighter:
-			_fighters.append(node)
-	_fighters.sort_custom(
-		func(a: Fighter, b: Fighter) -> bool: return a.player_index < b.player_index
-	)
-
-
-## 把选人结果写进两个 Fighter（为空时用默认组合）
-func _apply_selection() -> void:
-	if _fighters.size() < 2:
-		push_warning("main.gd: 需要两个 Fighter 才能开始对战")
+func _finish_round(winner: int) -> void:
+	process_mode = PROCESS_MODE_DISABLED
+	_winner = _fighters[winner - 1] if winner else null
+	if NetworkManager.dedicated:
 		return
-	var p1_id := GameState.p1_character
-	var p2_id := GameState.p2_character
-	if p1_id == &"":
-		p1_id = DEFAULT_P1
-	if p2_id == &"":
-		p2_id = DEFAULT_P2
-	_fighters[0].player_index = 1
-	_fighters[0].setup_character(p1_id)
-	_fighters[1].player_index = 2
-	_fighters[1].setup_character(p2_id)
-
-
-
-
-
-func _process(delta: float) -> void:
-	if not _round_over or _result_timer <= 0.0:
-		return
-	_result_timer -= delta
-	if _result_timer <= 0.0:
+	await get_tree().create_timer(RESULT_DELAY).timeout
+	if is_inside_tree():
 		_show_result()
 
-
-func _on_fighter_died(fighter: Fighter) -> void:
-	if _round_over:
-		return
-	_round_over = true
-	_winner = null
-	for other in _fighters:
-		if other != fighter and not other.is_dead:
-			_winner = other
-			break
-	_result_timer = RESULT_DELAY
-
-
-# ============================================================================
-# 结算面板
-# ============================================================================
 
 func _build_result_panel() -> void:
 	_result_layer = CanvasLayer.new()
@@ -177,7 +146,8 @@ func _build_result_panel() -> void:
 func _show_result() -> void:
 	if _result_layer == null:
 		return
-	_play_result_sound()
+	if _winner != null:
+		AudioManager.play("win" if not NetworkManager.is_online() or _winner.player_index == NetworkManager.local_side else "lose")
 	var p1 := _fighters[0] if _fighters.size() > 0 else null
 	var p2 := _fighters[1] if _fighters.size() > 1 else null
 
@@ -199,29 +169,24 @@ func _show_result() -> void:
 		p2_name = p2.data.display_name
 	_result_sub.text = "%s　VS　%s" % [p1_name, p2_name]
 
-	# 联机模式：只有房主能操作结算按钮，房客看到「等待房主操作」
-	var host_controls: bool = not (sync != null and sync.is_networked()) or sync.is_server()
-	_restart_button.disabled = not host_controls
-	_title_button.disabled = not host_controls
-	_wait_hint.visible = not host_controls
-
+	_update_votes()
 	_result_layer.visible = true
-	get_tree().paused = true
+
+
+func _update_votes() -> void:
+	if NetworkManager.dedicated:
+		return
+	_restart_button.disabled = NetworkManager.is_online() and MatchSession.voted()
+	_wait_hint.visible = _restart_button.disabled
+	_wait_hint.text = "Waiting for opponent"
 
 
 func _on_restart_pressed() -> void:
-	if sync != null and sync.is_networked():
-		sync.request_restart()  # 房主广播重启，两端一起重载对战场景
-		return
-	get_tree().paused = false
-	# 重载对战场景：双方专业从 GameState 重新读取，同时清掉场景里的投掷物/塔吊等残留
-	get_tree().reload_current_scene()
+	if NetworkManager.is_online():
+		MatchSession.confirm()
+	else:
+		get_tree().reload_current_scene()
 
 
 func _on_return_to_title_pressed() -> void:
-	if sync != null and sync.is_networked():
-		sync.request_return_to_title()  # 房主广播回标题，两端一起断开并回标题
-		return
-	get_tree().paused = false
-	GameState.reset()
-	get_tree().change_scene_to_file("res://scenes/title.tscn")
+	MatchSession.leave()

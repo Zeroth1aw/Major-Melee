@@ -80,7 +80,7 @@ func _get_layer(slot: int) -> Node:
 		return _layers[slot]
 	var key := _keys[slot]
 	var char_id := StringName(String(key).rstrip("0123456789").trim_suffix("_"))
-	var scene: PackedScene = _fighter.CHARACTER_VISUAL_SCENES.get(char_id)
+	var scene: PackedScene = FighterView.CHARACTER_VISUAL_SCENES.get(char_id)
 	if scene == null:
 		return null
 	var layer := scene.instantiate()

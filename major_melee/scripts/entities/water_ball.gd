@@ -1,5 +1,5 @@
 class_name WaterBall
-extends Node2D
+extends ArenaEntity
 ## 海洋与水利 U：向前发射的水球。
 ##
 ## 规则：
@@ -36,7 +36,7 @@ func _ready() -> void:
 	z_index = 15
 
 
-func _process(delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	_time += delta
 	if _splash >= 0.0:
 		_splash += delta
@@ -96,3 +96,13 @@ func _draw() -> void:
 	for i in 3:
 		var back := Vector2(-float(direction) * (14.0 + float(i) * 9.0), float(i) * 2.0)
 		draw_circle(back, 3.5 - float(i), Color(0.5, 0.8, 1.0, 0.5 - float(i) * 0.12))
+
+
+func capture_view() -> Array:
+	return [direction, _time, _splash]
+
+
+func apply_view(values: Array) -> void:
+	direction = values[0]
+	_time = values[1]
+	_splash = values[2]

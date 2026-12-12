@@ -1,5 +1,5 @@
 class_name SigmaProjectile
-extends Node2D
+extends ArenaEntity
 ## 工业工程与工程管理 J：从口袋里掏出来的 σ，抛物线飞向敌人。
 ##
 ## 命中后 σ 消失，但会给敌人身上累积一层 σ（头顶显示累计数量与技能释放概率）。
@@ -37,7 +37,7 @@ func _ready() -> void:
 	z_index = 15
 
 
-func _process(delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	_time += delta
 	if _spent:
 		queue_free()
@@ -81,3 +81,12 @@ func _draw() -> void:
 	for i in 3:
 		var back := Vector2(-float(signf(_velocity.x)) * (16.0 + float(i) * 8.0), float(i) * 3.0)
 		draw_circle(back, 3.0 - float(i) * 0.7, Color(0.7, 0.5, 1.0, 0.4 - float(i) * 0.1))
+
+
+func capture_view() -> Array:
+	return [_time, _spent]
+
+
+func apply_view(values: Array) -> void:
+	_time = values[0]
+	_spent = values[1]

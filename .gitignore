@@ -9,3 +9,15 @@
 # Playable Godot project.
 !major_melee/
 !major_melee/**
+
+# Only runtime networking scripts and their Godot resource identifiers.
+!/major_melee/scripts/net/
+/major_melee/scripts/net/*
+!/major_melee/scripts/net/network_manager.gd
+!/major_melee/scripts/net/network_manager.gd.uid
+!/major_melee/scripts/net/match_session.gd
+!/major_melee/scripts/net/match_session.gd.uid
+!/major_melee/scripts/net/network_input.gd
+!/major_melee/scripts/net/network_input.gd.uid
+!/major_melee/scripts/net/match_sync.gd
+!/major_melee/scripts/net/match_sync.gd.uid

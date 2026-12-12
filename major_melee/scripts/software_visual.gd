@@ -169,7 +169,7 @@ func _process(delta: float) -> void:
 	_time += delta
 
 	# 二段跳：Fighter 的 _jumps_used 会从 1 变成 2
-	var jumps := int(fighter._jumps_used) if fighter != null else 0
+	var jumps := int(fighter.movement.jumps) if fighter != null else 0
 	if jumps > _last_jumps:
 		if jumps >= 2:
 			_flip_time = 0.0

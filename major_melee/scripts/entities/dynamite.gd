@@ -1,5 +1,5 @@
 class_name DynamiteProjectile
-extends Node2D
+extends ArenaEntity
 ## 土木工程 K 技能：向敌人方向抛出的炸药包。
 ##
 ## 规则：
@@ -41,7 +41,7 @@ func _ready() -> void:
 	z_index = 6
 
 
-func _process(delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	if not _exploded:
 		_fuse += delta
 		_velocity.y += GRAVITY * delta
@@ -104,3 +104,13 @@ func _draw() -> void:
 		draw_circle(Vector2.ZERO, radius, Color(1.0, 0.45, 0.1, 0.35 * (1.0 - t)))
 		draw_circle(Vector2.ZERO, radius * 0.65, Color(1.0, 0.85, 0.2, 0.45 * (1.0 - t)))
 		draw_arc(Vector2.ZERO, radius, 0.0, TAU, 32, Color(1.0, 0.6, 0.2, 0.8 * (1.0 - t)), 3.0, true)
+
+
+func capture_view() -> Array:
+	return [_fuse, _exploded, _explosion_time]
+
+
+func apply_view(values: Array) -> void:
+	_fuse = values[0]
+	_exploded = values[1]
+	_explosion_time = values[2]

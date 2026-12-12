@@ -1,5 +1,5 @@
 class_name Jammer
-extends Node2D
+extends ArenaEntity
 ## 电子信息 L 技能的干扰器：插在地面上，持续 5 秒，期间有电流特效。
 
 const DURATION := 5.0
@@ -14,7 +14,7 @@ func setup(_caster: Fighter) -> void:
 	_rng.seed = 12345
 
 
-func _process(delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	_t += delta
 	_time -= delta
 	queue_redraw()
@@ -41,3 +41,12 @@ func _draw() -> void:
 			pts.append(Vector2(0, -6) + d * 20.0 * frac
 				+ Vector2(_rng.randf_range(-3, 3), _rng.randf_range(-3, 3)))
 		draw_polyline(pts, Color(0.5, 0.95, 1.0, 0.65 * pulse), 1.4, true)
+
+
+func capture_view() -> Array:
+	return [_time, _t]
+
+
+func apply_view(values: Array) -> void:
+	_time = values[0]
+	_t = values[1]

@@ -1,5 +1,5 @@
 class_name CodeRain
-extends Node2D
+extends ArenaEntity
 ## 软件工程 L 技能：真实 Windows 蓝屏（BSOD）+「文字雨」，最长持续 7 秒。
 ## 本次蓝屏累计造成 30 点伤害后，会提前淡出消失。
 ##
@@ -72,7 +72,8 @@ func _ready() -> void:
 	])
 	_font = system_font
 
-	_prefill_lines()
+	if not NetworkManager.is_online() or NetworkManager.is_server():
+		_prefill_lines()
 
 
 ## 初始铺满屏幕：直接呈现参考图里的整段蓝屏正文
@@ -86,7 +87,7 @@ func _prefill_lines() -> void:
 	_next_text = INITIAL_LINES % BSOD_LINES.size()
 
 
-func _process(delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	_elapsed += delta
 
 	# 整屏语句向下滚动
@@ -177,3 +178,18 @@ func _draw() -> void:
 			HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE,
 			Color(1.0, 1.0, 1.0, 0.95 * alpha)
 		)
+
+
+func capture_view() -> Array:
+	var lines := PackedVector2Array()
+	for line in _lines:
+		lines.append(Vector2(BSOD_LINES.find(line.text), line.y))
+	return [_elapsed, duration, lines]
+
+
+func apply_view(values: Array) -> void:
+	_elapsed = values[0]
+	duration = values[1]
+	_lines.clear()
+	for line in values[2]:
+		_lines.append({"text": BSOD_LINES[int(line.x)], "y": line.y})

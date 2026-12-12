@@ -36,7 +36,7 @@ func _draw() -> void:
 	if fighter.is_blocking():
 		_draw_curtain(facing)
 
-	if fighter.has_buff("海之眷顾"):
+	if fighter.has_buff(FighterBuffs.SEA_BLESSING):
 		_draw_dolphins(facing)
 
 

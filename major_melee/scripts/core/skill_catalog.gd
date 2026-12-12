@@ -67,3 +67,19 @@ static func get_entry(key: StringName) -> Dictionary:
 		if entry["key"] == key:
 			return entry
 	return {}
+
+
+static func valid_pick(character: StringName, skills: Array[StringName]) -> bool:
+	if character == &"":
+		return skills.is_empty()
+	if not CharacterDB.get_ids().has(character):
+		return false
+	if skills.is_empty():
+		return true
+	if character != INTERDISCIPLINARY_ID or skills.size() != 3:
+		return false
+	for slot in 3:
+		var entry := get_entry(skills[slot])
+		if entry.is_empty() or entry.slot != slot:
+			return false
+	return true

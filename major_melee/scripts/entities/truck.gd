@@ -1,5 +1,5 @@
 class_name Truck
-extends Node2D
+extends ArenaEntity
 ## 交通工程 L：大货车。朝面朝方向直线撞击，撞到敌人击飞 + 扣血 + 昏迷（眩晕），
 ## 驶出画面后消失。
 
@@ -33,7 +33,7 @@ func _ready() -> void:
 	add_child(sprite)
 
 
-func _process(delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	global_position.x += facing * SPEED * delta
 
 	for node in get_tree().get_nodes_in_group("fighters"):
@@ -51,3 +51,11 @@ func _process(delta: float) -> void:
 
 	if global_position.x < -300.0 or global_position.x > 1500.0:
 		queue_free()
+
+
+func capture_view() -> Array:
+	return [facing]
+
+
+func apply_view(values: Array) -> void:
+	facing = values[0]

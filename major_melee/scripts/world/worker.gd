@@ -1,5 +1,5 @@
 class_name ConstructionWorker
-extends Node2D
+extends ArenaEntity
 ## 工业工程与工程管理 L：召唤出来的工人（模型贴图 + 代码血条）。
 ##
 ## 规则：
@@ -33,6 +33,7 @@ var _facing := 1
 var _hits_landed := 0          # 成功攻击次数，达到 MAX_HITS 就撤
 const MAX_HITS := 2
 
+var _moving := false
 var _sprite: AnimatedSprite2D
 
 
@@ -63,7 +64,7 @@ func _ready() -> void:
 	add_child(_sprite)
 
 
-func _process(delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	_time += delta
 	_life += delta
 	_hit_flash = maxf(_hit_flash - delta, 0.0)
@@ -98,15 +99,8 @@ func _process(delta: float) -> void:
 		_walk += delta * 2.0
 
 	# 移动播走路动画、停下播站姿 + 朝向 + 走路起伏 + 命中闪白
-	if _sprite != null:
-		_sprite.flip_h = _facing < 0
-		var anim := "walk" if moving else "stand"
-		if _sprite.animation != anim:
-			_sprite.play(anim)
-		var bob := sin(_walk) * 2.0
-		_sprite.position = Vector2(0.0, -STAND_TEX.get_height() * 0.5 - bob)
-		_sprite.modulate = Color(1.0, 0.8, 0.8) if _hit_flash > 0.0 else Color.WHITE
-
+	_moving = moving
+	_update_sprite()
 	global_position.y = GROUND_Y
 	queue_redraw()
 
@@ -141,3 +135,29 @@ func _draw() -> void:
 	var ratio := hp / MAX_HP
 	draw_rect(Rect2(-11.0, -64.0 - bob, 22.0, 4.0), Color(0, 0, 0, 0.6), true)
 	draw_rect(Rect2(-11.0, -64.0 - bob, 22.0 * ratio, 4.0), Color(0.4, 0.85, 0.5), true)
+
+
+func _update_sprite() -> void:
+	if _sprite != null:
+		_sprite.flip_h = _facing < 0
+		var anim := "walk" if _moving else "stand"
+		if _sprite.animation != anim:
+			_sprite.play(anim)
+		var bob := sin(_walk) * 2.0
+		_sprite.position = Vector2(0.0, -STAND_TEX.get_height() * 0.5 - bob)
+		_sprite.modulate = Color(1.0, 0.8, 0.8) if _hit_flash > 0.0 else Color.WHITE
+
+
+
+func capture_view() -> Array:
+	return [hp, _time, _hit_flash, _walk, _facing, _moving]
+
+
+func apply_view(values: Array) -> void:
+	hp = values[0]
+	_time = values[1]
+	_hit_flash = values[2]
+	_walk = values[3]
+	_facing = values[4]
+	_moving = values[5]
+	_update_sprite()

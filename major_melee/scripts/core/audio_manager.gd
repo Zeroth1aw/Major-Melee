@@ -33,6 +33,8 @@ var _master_volume := 0.8   # 0~1
 
 
 func _ready() -> void:
+	if NetworkManager.dedicated or DisplayServer.get_name() == "headless":
+		return
 	for i in POOL_SIZE:
 		var player := AudioStreamPlayer.new()
 		add_child(player)
@@ -43,6 +45,8 @@ func _ready() -> void:
 
 ## 播放一个音效（名字见 SFX 表）。volume_db 可选衰减/增益。
 func play(sfx_name: String, volume_db: float = 0.0) -> void:
+	if _players.is_empty():
+		return
 	var stream: AudioStream = SFX.get(sfx_name)
 	if stream == null:
 		push_warning("AudioManager: unknown sfx '%s'" % sfx_name)
