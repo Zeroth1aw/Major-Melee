@@ -167,7 +167,7 @@ func _draw_stickman() -> void:
 		var tip := right_hand + Vector2.RIGHT.rotated(weapon_angle) * _weapon_length()
 		draw_circle(tip, 9.0 + pulse * 4.0, Color(_body_color.r, _body_color.g, _body_color.b, 0.35))
 
-	if fighter.is_bugged():
+	if fighter.local_slot > 0 and fighter.is_bugged():
 		_draw_bug_badge()
 
 

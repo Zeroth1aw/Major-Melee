@@ -1,7 +1,5 @@
 extends Control
-## Minimal placeholder HUD: health bars, ability cooldowns (basic attack + 3
-## skills), active buffs and a control hint. Drawn directly, so it stays cheap
-## and easy to replace with a proper Control-based layout later.
+## Health is public. Cooldowns and numeric status feedback are shown locally.
 
 const UIStyle = preload("res://scripts/ui/ui_style.gd")
 
@@ -48,7 +46,11 @@ func _draw_player(fighter: FighterReplica, origin: Vector2, font: Font) -> void:
 	var x := origin.x
 	var y := origin.y
 
-	var title := "P%d  %s" % [_fighters.find(fighter) + 1, fighter.data.display_name]
+	var title := String(fighter.data.display_name)
+	if same_screen:
+		title = "P%d  %s" % [fighter.local_slot, title]
+	elif fighter.local_slot == 1:
+		title = "你 · %s" % title
 	draw_string(font, Vector2(x, y - 10.0), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(1, 1, 1, 0.92))
 
 	draw_rect(Rect2(x, y, BAR_WIDTH, BAR_HEIGHT), Color(0, 0, 0, 0.55), true)
@@ -62,6 +64,8 @@ func _draw_player(fighter: FighterReplica, origin: Vector2, font: Font) -> void:
 	var hp_text := "%d / %d" % [ceili(fighter.health), int(fighter.data.max_health)]
 	draw_string(font, Vector2(x + 8.0, y + 17.0), hp_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1, 1, 1, 0.95))
 
+	if fighter.local_slot == 0:
+		return
 	var row_y := y + BAR_HEIGHT + 6.0
 	var buff_x := x
 	for buff in fighter.get_buffs():
@@ -84,7 +88,7 @@ func _draw_player(fighter: FighterReplica, origin: Vector2, font: Font) -> void:
 		draw_string(font, Vector2(buff_x + 6.0, row_y + 13.0), bug_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1.0, 0.72, 0.72))
 
 	var pip_y := row_y + 24.0
-	var keys: Array = ["U", "J", "K", "L"] if fighter.player_index == 1 else ["/", "B", "N", "M"]
+	var keys := _ability_keys(fighter.local_slot)
 	var labels: Array = ["普攻"]
 	for i in 3:
 		if i < fighter.data.skill_names.size():
@@ -131,6 +135,10 @@ func _draw_player(fighter: FighterReplica, origin: Vector2, font: Font) -> void:
 
 	if fighter.is_blocking():
 		draw_string(font, Vector2(x, pip_y + PIP_HEIGHT + 16.0), "格挡中", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.6, 0.85, 1.0))
+
+
+func _ability_keys(slot: int) -> PackedStringArray:
+	return PackedStringArray(["/", "B", "N", "M"] if slot == 2 else ["U", "J", "K", "L"])
 
 
 func _draw_blessing_icon(pos: Vector2, remaining: float, font: Font) -> void:

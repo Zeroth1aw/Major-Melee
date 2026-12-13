@@ -20,7 +20,7 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
-	if _fighter == null:
+	if _fighter == null or _fighter.local_slot == 0:
 		return
 	var has_status := _fighter.is_disconnected() or _fighter.is_wet() \
 			or _fighter.is_stunned() or _fighter.get_sigma_stacks() > 0 \
@@ -31,7 +31,7 @@ func _process(_delta: float) -> void:
 
 
 func _draw() -> void:
-	if _fighter == null:
+	if _fighter == null or _fighter.local_slot == 0:
 		return
 	var slot := 0
 	if _fighter.is_disconnected():
