@@ -45,6 +45,7 @@ var _mode_picker: OptionButton
 var _create_button: Button
 var _join_button: Button
 var _join_code: LineEdit
+var _campus_address: LineEdit
 var _address: LineEdit
 var _capacity: OptionButton
 var _picks: Array[PickControls] = []
@@ -106,6 +107,10 @@ func _build() -> void:
 	_capacity.add_item("双人对战", 2)
 	_capacity.add_item("三人混战", 3)
 	_entrance.add_child(_capacity)
+	_campus_address = LineEdit.new()
+	_campus_address.placeholder_text = "校园服务端地址与端口"
+	_campus_address.text = _campus_endpoint()
+	_entrance.add_child(_campus_address)
 	_create_button = _button(_entrance, "创建房间", _create)
 	_address = LineEdit.new()
 	_address.placeholder_text = "房主地址与端口"
@@ -204,6 +209,7 @@ func _update_mode() -> void:
 	_capacity.visible = mode in [Mode.CAMPUS, Mode.LAN_HOST]
 	_create_button.visible = mode != Mode.LAN_JOIN
 	_create_button.text = "开始同屏" if mode == Mode.SAME_SCREEN else "创建房间"
+	_campus_address.visible = mode == Mode.CAMPUS
 	_address.visible = mode == Mode.LAN_JOIN
 	_join_code.visible = mode in [Mode.CAMPUS, Mode.LAN_JOIN]
 	_join_button.visible = _join_code.visible
@@ -233,11 +239,7 @@ func _copy_invite_address() -> void:
 		DisplayServer.clipboard_set(entry)
 
 
-func _send_or_connect(operation: String, data: Dictionary) -> void:
-	if _changing_room:
-		return
-	if not _pending.is_empty():
-		return
+func _campus_endpoint() -> String:
 	var host: String = ProjectSettings.get_setting("network/major_melee/server_host", "127.0.0.1")
 	var port := int(ProjectSettings.get_setting("network/major_melee/server_port", Gateway.PORT))
 	var args := OS.get_cmdline_user_args()
@@ -247,20 +249,32 @@ func _send_or_connect(operation: String, data: Dictionary) -> void:
 	index = args.find("--port")
 	if index >= 0 and index + 1 < args.size():
 		port = args[index + 1].to_int()
-	if _mode() in [Mode.SAME_SCREEN, Mode.LAN_HOST]:
-		host = "127.0.0.1"
-		port = _local_server.port
-	elif _mode() == Mode.LAN_JOIN:
-		var address := _address.text.strip_edges().split(":")
-		if address.size() != 2 or address[0].is_empty() or not address[1].is_valid_int():
-			_status.text = "请输入房主地址和端口，例如 192.168.1.8:7777"
+	if ":" in host and not host.begins_with("["):
+		host = "[%s]" % host
+	return "%s:%d" % [host, port]
+
+
+func _send_or_connect(operation: String, data: Dictionary) -> void:
+	if _changing_room or not _pending.is_empty():
+		return
+	var host := "127.0.0.1"
+	var port := _local_server.port
+	var mode := _mode()
+	if mode in [Mode.CAMPUS, Mode.LAN_JOIN]:
+		var campus := mode == Mode.CAMPUS
+		var entry := _campus_address if campus else _address
+		var address := entry.text.strip_edges().rsplit(":", true, 1)
+		if address.size() == 1 and campus:
+			address.append(str(ProjectSettings.get_setting("network/major_melee/server_port", Gateway.PORT)))
+		host = address[0].strip_edges().trim_prefix("[").trim_suffix("]")
+		if address.size() != 2 or host.is_empty() or not address[1].strip_edges().is_valid_int():
+			_status.text = "请输入校园服务端地址和端口" if campus else "请输入房主地址和端口，例如 192.168.1.8:7777"
 			return
-		host = address[0]
-		port = address[1].to_int()
+		port = address[1].strip_edges().to_int()
 	if port < 1 or port > 65535:
 		_status.text = "服务端端口配置无效"
 		return
-	var endpoint := "%s:%d" % [host, port]
+	var endpoint := "[%s]:%d" % [host, port] if ":" in host else "%s:%d" % [host, port]
 	if _network_ready and endpoint == _endpoint:
 		_changing_room = true
 		_room_request_deadline = Time.get_ticks_msec() + ROOM_REQUEST_TIMEOUT_MS
