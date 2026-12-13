@@ -8,6 +8,9 @@ signal presentation_event(player_id: int, event: String)
 const FIGHTER := preload("res://scenes/fighter.tscn")
 const WIDTH := 1280.0
 const FLOOR := 640.0
+const INTERDISCIPLINARY_COLORS: Array[Color] = [
+	Color("#4fd1c5"), Color("#ef75c4"), Color("#9caaff"), Color("#e8eaf0"), Color("#ff957b"),
+]
 
 var fighters: Dictionary[int, Fighter] = {}
 var _resolved := false
@@ -18,6 +21,8 @@ func populate(roster: Dictionary) -> Array:
 	process_physics_priority = 100
 	var index := 0
 	var views := []
+	var colors := INTERDISCIPLINARY_COLORS.duplicate()
+	colors.shuffle()
 	for id: int in roster:
 		var member: Dictionary = roster[id]
 		var fighter := FIGHTER.instantiate() as Fighter
@@ -32,8 +37,11 @@ func populate(roster: Dictionary) -> Array:
 		fighter.effect_requested.connect(func(event: String) -> void: presentation_event.emit(id, event))
 		fighter.skill_activated.connect(func(_slot: int, _name: String) -> void: presentation_event.emit(id, "skill_cast"))
 		fighters[id] = fighter
+		var display := fighter.presentation()
+		if member.character == SkillCatalog.INTERDISCIPLINARY_ID:
+			display.color = colors.pop_back()
 		views.append({"player_id": id, "character": member.character, "skills": member.skills,
-			"position": fighter.position, "display": fighter.presentation()})
+			"position": fighter.position, "display": display})
 		index += 1
 	return views
 

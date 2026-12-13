@@ -29,7 +29,7 @@ window/stretch/mode="canvas_items"
 
 [network]
 
-major_melee/server_host="127.0.0.1"
+major_melee/server_host="183.172.59.42"
 major_melee/server_port=7777
 
 [input]
