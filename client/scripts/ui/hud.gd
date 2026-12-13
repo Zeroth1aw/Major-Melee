@@ -11,6 +11,7 @@ const PIP_HEIGHT := 40.0
 const PIP_WIDTH := 88.0
 
 var _fighters: Array[FighterReplica] = []
+var same_screen := false
 
 
 func _ready() -> void:
@@ -154,11 +155,13 @@ func _draw_help(font: Font) -> void:
 		"A/D 移动   W 跳跃   U 普攻   J/K/L 技能   S 格挡",
 		"Esc 退出房间 · 结算后可在原房间准备再战",
 	]
+	if same_screen:
+		lines.insert(1, "P2   ←/→ 移动   ↑ 跳跃   / 普攻   B/N/M 技能   ↓ 格挡")
 	for i in lines.size():
 		var text: String = lines[i]
 		var text_size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14)
 		var alpha := 0.6 if i < 2 else 0.4
 		draw_string(
-			font, Vector2((size.x - text_size.x) * 0.5, size.y - 62.0 + float(i) * 20.0),
+			font, Vector2((size.x - text_size.x) * 0.5, size.y - 22.0 - float(lines.size() - 1 - i) * 20.0),
 			text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1, 1, 1, alpha)
 		)

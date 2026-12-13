@@ -22,13 +22,15 @@ const ACTIONS := ["attack", "block", "jump", "stun", "toggle_code_blade", "skill
 var fighters: Dictionary[int, FighterReplica] = {}
 var match_id: int
 var playing := false
+var _local_players := 1
 var _sequence := 0
 var _tick := 0
 var _entities: Dictionary[int, Node2D] = {}
 
 
-func setup(id: int, roster: Array) -> void:
+func setup(id: int, roster: Array, local_players := 1) -> void:
 	match_id = id
+	_local_players = local_players
 	var stage := STAGE.new()
 	stage.z_index = -10
 	add_child(stage)
@@ -39,6 +41,7 @@ func setup(id: int, roster: Array) -> void:
 		fighter.add_to_group("fighters")
 		fighters[info.player_id] = fighter
 	var hud := HUD.new()
+	hud.same_screen = _local_players == 2
 	add_child(hud)
 	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	Gateway.framed.connect(_on_frame)
@@ -47,14 +50,21 @@ func setup(id: int, roster: Array) -> void:
 func _physics_process(_delta: float) -> void:
 	if not playing:
 		return
-	var axis := Input.get_axis("p1_left", "p1_right")
-	var held := int(Input.is_action_pressed("p1_attack")) | (int(Input.is_action_pressed("p1_block")) << 1)
+	_sequence += 1
+	_send_input("p1_", 0)
+	if _local_players == 2:
+		_send_input("p2_", Gateway.SECOND_LOCAL_SEAT)
+
+
+func _send_input(prefix: String, seat_flag: int) -> void:
+	var axis := Input.get_axis(prefix + "left", prefix + "right")
+	var held := seat_flag | int(Input.is_action_pressed(prefix + "attack"))
+	held |= int(Input.is_action_pressed(prefix + "block")) << 1
 	var pressed := 0
 	for i in ACTIONS.size():
-		var action: String = ACTIONS[i] if i == 4 else "p1_" + ACTIONS[i]
+		var action: String = ACTIONS[i] if i == 4 else prefix + ACTIONS[i]
 		if Input.is_action_just_pressed(action):
 			pressed |= 1 << i
-	_sequence += 1
 	if pressed:
 		Gateway.buttons.rpc_id(Gateway.AUTHORITY, match_id, _sequence, axis, held, pressed)
 	else:

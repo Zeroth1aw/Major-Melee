@@ -6,6 +6,7 @@ const MAX_ROOMS := 8
 const LOAD_SECONDS := 20
 const BATCH_BYTES := 1050
 const CODE_REUSE_DELAY_MS := 120000
+const LOCAL_LEASE_TIMEOUT_MS := 8000
 
 enum Phase { LOBBY, LOADING, PLAYING, RESULTS }
 
@@ -15,6 +16,7 @@ class Room:
 	var owner: int
 	var capacity: int
 	var members: Dictionary[int, Dictionary] = {}
+	var local_partner: Dictionary = {}
 	var loaded: Dictionary[int, bool] = {}
 	var phase := Phase.LOBBY
 	var match_id := 0
@@ -28,11 +30,18 @@ var _room_id := 0
 var _match_id := 0
 var _player_id := 0
 var _retired_codes: Dictionary[String, int] = {}
+var _same_screen := false
+var _lease_file := ""
+var _lease_token := ""
+var _lease_updated_at := 0
 
 
 func _ready() -> void:
 	var port := Gateway.PORT
 	var args := OS.get_cmdline_user_args()
+	_same_screen = args.has("--same-screen")
+	_lease_file = _option(args, "--lease-file")
+	var ready_file := _option(args, "--ready-file")
 	var index := args.find("--port")
 	if index >= 0:
 		if index + 1 == args.size() or not args[index + 1].is_valid_int():
@@ -40,11 +49,13 @@ func _ready() -> void:
 			get_tree().quit(2)
 			return
 		port = args[index + 1].to_int()
-	if port < 1 or port > 65535:
-		push_error("Port must be between 1 and 65535")
+	if port < 0 or port > 65535 or (port == 0 and ready_file.is_empty()):
+		push_error("Invalid UDP port")
 		get_tree().quit(2)
 		return
 	var network := ENetMultiplayerPeer.new()
+	if _same_screen:
+		network.set_bind_ip("127.0.0.1")
 	var err := network.create_server(port, MAX_PEERS)
 	if err != OK:
 		push_error("Could not listen on UDP %d: %s" % [port, error_string(err)])
@@ -56,7 +67,38 @@ func _ready() -> void:
 	multiplayer.peer_disconnected.connect(_disconnected)
 	Gateway.requested.connect(_request)
 	Gateway.input_received.connect(_input_received)
+	port = network.host.get_local_port()
+	if not ready_file.is_empty():
+		var ready := FileAccess.open(ready_file, FileAccess.WRITE)
+		if not ready:
+			push_error("Could not publish the local server port")
+			get_tree().quit(1)
+			return
+		ready.store_string(str(port))
+		ready.close()
+	if not _lease_file.is_empty():
+		_lease_updated_at = Time.get_ticks_msec()
+		var watchdog := Timer.new()
+		watchdog.wait_time = 1.0
+		watchdog.timeout.connect(_check_local_lease)
+		add_child(watchdog)
+		watchdog.start()
 	print("[NET] Listening port=%d protocol=%d" % [port, Gateway.VERSION])
+
+
+func _option(args: PackedStringArray, key: String) -> String:
+	var index := args.find(key)
+	return args[index + 1] if index >= 0 and index + 1 < args.size() else ""
+
+
+func _check_local_lease() -> void:
+	var token := FileAccess.get_file_as_string(_lease_file)
+	var now := Time.get_ticks_msec()
+	if not token.is_empty() and token != _lease_token:
+		_lease_token = token
+		_lease_updated_at = now
+	if not FileAccess.file_exists(_lease_file) or now - _lease_updated_at >= LOCAL_LEASE_TIMEOUT_MS:
+		get_tree().quit()
 
 
 func _send(peer: int, event: String, data: Dictionary = {}) -> void:
@@ -86,9 +128,12 @@ func _request(peer: int, operation: String, data: Dictionary) -> void:
 	var room: Room = _membership.get(peer)
 	match operation:
 		"create":
+			if not _lease_file.is_empty() and not _is_local_peer(peer):
+				_error(peer, "host_only")
+				return
 			var capacity: Variant = data.get("capacity", 2)
 			if capacity is int and capacity in [2, 3]:
-				_create(peer, capacity, room)
+				_create(peer, 2 if _same_screen else capacity, room)
 		"join":
 			var code: Variant = data.get("code", "")
 			if code is String and code.length() == 6:
@@ -116,6 +161,12 @@ func _request(peer: int, operation: String, data: Dictionary) -> void:
 
 func _in_room(room: Room, data: Dictionary) -> bool:
 	return room != null and room.id == data.get("room_id")
+
+
+func _is_local_peer(peer: int) -> bool:
+	var transport := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	var address := transport.get_peer(peer).get_remote_address()
+	return address in ["127.0.0.1", "::1", "::ffff:127.0.0.1"]
 
 
 func _catalog() -> Array:
@@ -151,6 +202,8 @@ func _create(peer: int, capacity: int, previous: Room) -> void:
 	_rooms[code] = room
 	if previous:
 		_leave(peer, previous, false)
+	if _same_screen:
+		room.local_partner = _new_player(CharacterDB.get_ids()[1])
 	_add_member(peer, room)
 	print("[NET] Created room=%d owner=%d" % [room.id, peer])
 
@@ -161,7 +214,7 @@ func _join(peer: int, code: String, previous: Room) -> void:
 		_error(peer, "invalid_code")
 	elif room == previous:
 		_publish(room)
-	elif room.members.size() >= room.capacity:
+	elif _same_screen or room.members.size() >= room.capacity:
 		_error(peer, "full")
 	elif room.phase not in [Phase.LOBBY, Phase.RESULTS]:
 		_error(peer, "in_progress")
@@ -174,14 +227,23 @@ func _join(peer: int, code: String, previous: Room) -> void:
 func _add_member(peer: int, room: Room) -> void:
 	var defaults := CharacterDB.get_ids()
 	var choice := defaults[room.members.size() % defaults.size()]
-	_player_id += 1
-	room.members[peer] = {"player_id": _player_id, "character": choice, "skills": PackedStringArray(), "ready": false}
+	room.members[peer] = _new_player(choice)
 	_membership[peer] = room
 	_reset_ready(room)
 	_publish(room)
 
 
+func _new_player(character: StringName) -> Dictionary:
+	_player_id += 1
+	return {"player_id": _player_id, "character": character, "skills": PackedStringArray(), "ready": false}
+
+
 func _choose(peer: int, room: Room, data: Dictionary) -> void:
+	var player := room.members[peer]
+	if data.get("seat", 1) == 2:
+		if room.local_partner.is_empty() or peer != room.owner:
+			return
+		player = room.local_partner
 	var id: Variant = data.get("character")
 	var keys: Variant = data.get("skills")
 	if (not id is StringName and not id is String) or not keys is PackedStringArray or keys.size() > 3:
@@ -192,8 +254,8 @@ func _choose(peer: int, room: Room, data: Dictionary) -> void:
 	if not SkillCatalog.valid_pick(StringName(id), skill_keys) or String(id).is_empty():
 		_error(peer, "invalid_pick")
 		return
-	room.members[peer].character = StringName(id)
-	room.members[peer].skills = keys
+	player.character = StringName(id)
+	player.skills = keys
 	_reset_ready(room)
 	_publish(room)
 
@@ -201,12 +263,21 @@ func _choose(peer: int, room: Room, data: Dictionary) -> void:
 func _reset_ready(room: Room) -> void:
 	for member: Dictionary in room.members.values():
 		member.ready = false
+	if not room.local_partner.is_empty():
+		room.local_partner.ready = false
 
 
 func _ready_player(peer: int, room: Room) -> void:
 	var member := room.members[peer]
 	if member.character == SkillCatalog.INTERDISCIPLINARY_ID and member.skills.size() != 3:
 		_error(peer, "invalid_pick")
+		return
+	if not room.local_partner.is_empty():
+		var partner := room.local_partner
+		if partner.character == SkillCatalog.INTERDISCIPLINARY_ID and partner.skills.size() != 3:
+			_error(peer, "invalid_pick")
+			return
+		_load(room)
 		return
 	member.ready = not member.ready
 	_publish(room)
@@ -222,6 +293,8 @@ func _roster(room: Room) -> Dictionary:
 	var roster := {}
 	for member: Dictionary in room.members.values():
 		roster[member.player_id] = member
+	if not room.local_partner.is_empty():
+		roster[room.local_partner.player_id] = room.local_partner
 	return roster
 
 
@@ -230,7 +303,8 @@ func _publish(room: Room) -> void:
 	var owner_id: int = room.members[room.owner].player_id
 	for peer: int in room.members:
 		_send(peer, "room", {"room_id": room.id, "code": room.code, "owner": owner_id,
-			"members": roster, "capacity": room.capacity, "you": room.members[peer].player_id, "phase": room.phase})
+			"members": roster, "capacity": room.capacity, "you": room.members[peer].player_id,
+			"local_partner": room.local_partner.get("player_id", 0), "phase": room.phase})
 
 
 func _load(room: Room) -> void:
@@ -265,7 +339,13 @@ func _loading_timeout(code: String, id: int, match_id: int) -> void:
 func _input_received(peer: int, id: int, sequence: int, axis: float, held: int, pressed: int) -> void:
 	var room: Room = _membership.get(peer)
 	if room and room.phase == Phase.PLAYING and room.match_id == id:
-		room.arena.input_for(room.members[peer].player_id, sequence, axis, held, pressed)
+		var player: int = room.members[peer].player_id
+		if (held & Gateway.SECOND_LOCAL_SEAT) != 0:
+			if room.local_partner.is_empty() or peer != room.owner:
+				return
+			player = room.local_partner.player_id
+			held &= ~Gateway.SECOND_LOCAL_SEAT
+		room.arena.input_for(player, sequence, axis, held, pressed)
 
 
 func _effect(player: int, event: String, room: Room, id: int) -> void:
