@@ -1,0 +1,134 @@
+[gd_resource type="SpriteFrames" format=3 uid="uid://c1yewuoxwhahq"]
+
+[ext_resource type="Texture2D" uid="uid://fxg4p2qmcvu1" path="res://assets/characters/traffic/attack/traffic_attack_windup.png" id="1_j31k6"]
+[ext_resource type="Texture2D" uid="uid://m6x6qd8n3u0k" path="res://assets/characters/traffic/attack/traffic_attack_lash.png" id="2_v81wq"]
+[ext_resource type="Texture2D" uid="uid://fn8u2bnh8a6u" path="res://assets/characters/traffic/attack/traffic_attack_follow.png" id="3_8hka8"]
+[ext_resource type="Texture2D" uid="uid://cmpvdg305o44" path="res://assets/characters/traffic/block/traffic_block.png" id="4_hkptu"]
+[ext_resource type="Texture2D" uid="uid://cgghlscd58kr0" path="res://assets/characters/traffic/fall/traffic_fall.png" id="5_lw6yd"]
+[ext_resource type="Texture2D" uid="uid://bck03w4rsfl58" path="res://assets/characters/traffic/idle/traffic_idle_1.png" id="6_fictm"]
+[ext_resource type="Texture2D" uid="uid://4xdbmgmnilru" path="res://assets/characters/traffic/idle/traffic_idle_2.png" id="7_qg001"]
+[ext_resource type="Texture2D" uid="uid://chvawa6jahibf" path="res://assets/characters/traffic/idle/traffic_idle_3.png" id="8_vejsu"]
+[ext_resource type="Texture2D" uid="uid://bw3rhmuf07b08" path="res://assets/characters/traffic/idle/traffic_idle_4.png" id="9_mqa3w"]
+[ext_resource type="Texture2D" uid="uid://q51cyxua5m6p" path="res://assets/characters/traffic/idle/traffic_idle_5.png" id="10_qlksm"]
+[ext_resource type="Texture2D" uid="uid://d258yjd5h8wht" path="res://assets/characters/traffic/idle/traffic_idle_6.png" id="11_85kqq"]
+[ext_resource type="Texture2D" uid="uid://ccraagqqlynip" path="res://assets/characters/traffic/idle/traffic_idle_7.png" id="12_dbndl"]
+[ext_resource type="Texture2D" uid="uid://cxe5ojp3f2kke" path="res://assets/characters/traffic/idle/traffic_idle_8.png" id="13_psjtn"]
+[ext_resource type="Texture2D" uid="uid://6td4yrtm6r8p" path="res://assets/characters/traffic/jump/traffic_jump.png" id="14_j2rub"]
+[ext_resource type="Texture2D" uid="uid://dmadxwssik5i4" path="res://assets/characters/traffic/run/traffic_run_1.png" id="15_5l67g"]
+[ext_resource type="Texture2D" uid="uid://dgpl2en8pp0up" path="res://assets/characters/traffic/run/traffic_run_2.png" id="16_oq3ow"]
+[ext_resource type="Texture2D" uid="uid://uou40il53pur" path="res://assets/characters/traffic/run/traffic_run_3.png" id="17_ys8br"]
+[ext_resource type="Texture2D" uid="uid://b1d4olj4ymdeg" path="res://assets/characters/traffic/run/traffic_run_4.png" id="18_aq5cf"]
+[ext_resource type="Texture2D" uid="uid://bgc21w3sdqghm" path="res://assets/characters/traffic/skill/traffic_skill_j.png" id="19_mlhrp"]
+[ext_resource type="Texture2D" uid="uid://ydydxqry1xkj" path="res://assets/characters/traffic/skill/traffic_skill_k.png" id="20_ywxqg"]
+[ext_resource type="Texture2D" uid="uid://c6ch8qjotqt5p" path="res://assets/characters/traffic/skill/traffic_skill_l.png" id="21_2k1s8"]
+
+[resource]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("1_j31k6")
+}, {
+"duration": 1.0,
+"texture": ExtResource("2_v81wq")
+}, {
+"duration": 1.0,
+"texture": ExtResource("3_8hka8")
+}],
+"loop": 0,
+"name": &"attack",
+"speed": 10.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("4_hkptu")
+}],
+"loop": 1,
+"name": &"block",
+"speed": 1.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("5_lw6yd")
+}],
+"loop": 1,
+"name": &"fall",
+"speed": 1.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("6_fictm")
+}, {
+"duration": 1.0,
+"texture": ExtResource("7_qg001")
+}, {
+"duration": 1.0,
+"texture": ExtResource("8_vejsu")
+}, {
+"duration": 1.0,
+"texture": ExtResource("9_mqa3w")
+}, {
+"duration": 1.0,
+"texture": ExtResource("10_qlksm")
+}, {
+"duration": 1.0,
+"texture": ExtResource("11_85kqq")
+}, {
+"duration": 1.0,
+"texture": ExtResource("12_dbndl")
+}, {
+"duration": 1.0,
+"texture": ExtResource("13_psjtn")
+}],
+"loop": 1,
+"name": &"idle",
+"speed": 10.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("14_j2rub")
+}],
+"loop": 1,
+"name": &"jump",
+"speed": 1.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("15_5l67g")
+}, {
+"duration": 1.0,
+"texture": ExtResource("16_oq3ow")
+}, {
+"duration": 1.0,
+"texture": ExtResource("17_ys8br")
+}, {
+"duration": 1.0,
+"texture": ExtResource("18_aq5cf")
+}],
+"loop": 1,
+"name": &"run",
+"speed": 10.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("19_mlhrp")
+}],
+"loop": 1,
+"name": &"skill_j",
+"speed": 1.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("20_ywxqg")
+}],
+"loop": 1,
+"name": &"skill_k",
+"speed": 1.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("21_2k1s8")
+}],
+"loop": 1,
+"name": &"skill_l",
+"speed": 1.0
+}]

@@ -1,0 +1,116 @@
+[gd_resource type="SpriteFrames" format=3 uid="uid://dcwxsoc7el2w5"]
+
+[ext_resource type="Texture2D" uid="uid://d38baetjl6oaw" path="res://assets/characters/hydro/attack/hydro_attack_windup.png" id="1_kgrk8"]
+[ext_resource type="Texture2D" uid="uid://crdkrquktsqy5" path="res://assets/characters/hydro/attack/hydro_attack_release.png" id="2_cdlgn"]
+[ext_resource type="Texture2D" uid="uid://bmgugbbe84trf" path="res://assets/characters/hydro/attack/hydro_attack_follow.png" id="3_ey7rm"]
+[ext_resource type="Texture2D" uid="uid://cv0eg6q46tx43" path="res://assets/characters/hydro/block/hydro_block.png" id="4_d0bgn"]
+[ext_resource type="Texture2D" uid="uid://cjn051x5ayhau" path="res://assets/characters/hydro/fall/hydro_fall.png" id="5_56ubg"]
+[ext_resource type="Texture2D" uid="uid://cakd0q88gekfj" path="res://assets/characters/hydro/idle/hydro_idle_1.png" id="6_0kvyu"]
+[ext_resource type="Texture2D" uid="uid://ccy5mb7el1d4u" path="res://assets/characters/hydro/idle/hydro_idle_2.png" id="7_ie8g4"]
+[ext_resource type="Texture2D" uid="uid://dxrltfil3bhfk" path="res://assets/characters/hydro/idle/hydro_idle_3.png" id="8_s43p5"]
+[ext_resource type="Texture2D" uid="uid://dm4re5qkvf8th" path="res://assets/characters/hydro/idle/hydro_idle_4.png" id="9_lo8cw"]
+[ext_resource type="Texture2D" uid="uid://pcovnltvjrb7" path="res://assets/characters/hydro/idle/hydro_idle_5.png" id="10_nkt84"]
+[ext_resource type="Texture2D" uid="uid://jsbf6ryywhwf" path="res://assets/characters/hydro/idle/hydro_idle_6.png" id="11_b5n1h"]
+[ext_resource type="Texture2D" uid="uid://rkoiisyxdrpi" path="res://assets/characters/hydro/idle/hydro_idle_7.png" id="12_i8rh8"]
+[ext_resource type="Texture2D" uid="uid://dfbvxgx382ff4" path="res://assets/characters/hydro/idle/hydro_idle_8.png" id="13_a6fhw"]
+[ext_resource type="Texture2D" uid="uid://b2ycpn32stgf5" path="res://assets/characters/hydro/jump/hydro_jump.png" id="14_vg05l"]
+[ext_resource type="Texture2D" uid="uid://dsj26xy7agk5s" path="res://assets/characters/hydro/run/hydro_run_1.png" id="15_kc27b"]
+[ext_resource type="Texture2D" uid="uid://cyh016vy5p7fm" path="res://assets/characters/hydro/run/hydro_run_2.png" id="16_vefko"]
+[ext_resource type="Texture2D" uid="uid://cfwox0f0yvum" path="res://assets/characters/hydro/run/hydro_run_3.png" id="17_f53xu"]
+[ext_resource type="Texture2D" uid="uid://d88axgp6xtqg" path="res://assets/characters/hydro/run/hydro_run_4.png" id="18_ek4i3"]
+[ext_resource type="Texture2D" uid="uid://byut2jk0r6we5" path="res://assets/characters/hydro/skill/hydro_skill_wave.png" id="19_1dujs"]
+
+[resource]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("1_kgrk8")
+}, {
+"duration": 1.0,
+"texture": ExtResource("2_cdlgn")
+}, {
+"duration": 1.0,
+"texture": ExtResource("3_ey7rm")
+}],
+"loop": 0,
+"name": &"attack",
+"speed": 10.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("4_d0bgn")
+}],
+"loop": 1,
+"name": &"block",
+"speed": 1.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("5_56ubg")
+}],
+"loop": 1,
+"name": &"fall",
+"speed": 1.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("6_0kvyu")
+}, {
+"duration": 1.0,
+"texture": ExtResource("7_ie8g4")
+}, {
+"duration": 1.0,
+"texture": ExtResource("8_s43p5")
+}, {
+"duration": 1.0,
+"texture": ExtResource("9_lo8cw")
+}, {
+"duration": 1.0,
+"texture": ExtResource("10_nkt84")
+}, {
+"duration": 1.0,
+"texture": ExtResource("11_b5n1h")
+}, {
+"duration": 1.0,
+"texture": ExtResource("12_i8rh8")
+}, {
+"duration": 1.0,
+"texture": ExtResource("13_a6fhw")
+}],
+"loop": 1,
+"name": &"idle",
+"speed": 10.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("14_vg05l")
+}],
+"loop": 1,
+"name": &"jump",
+"speed": 1.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("15_kc27b")
+}, {
+"duration": 1.0,
+"texture": ExtResource("16_vefko")
+}, {
+"duration": 1.0,
+"texture": ExtResource("17_f53xu")
+}, {
+"duration": 1.0,
+"texture": ExtResource("18_ek4i3")
+}],
+"loop": 1,
+"name": &"run",
+"speed": 10.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("19_1dujs")
+}],
+"loop": 1,
+"name": &"skill_wave",
+"speed": 1.0
+}]

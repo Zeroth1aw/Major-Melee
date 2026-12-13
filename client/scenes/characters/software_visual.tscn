@@ -1,0 +1,53 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/software_visual.gd" id="1_sw"]
+[ext_resource type="SpriteFrames" path="res://resources/characters/software_idle_frames.tres" id="2_idle"]
+[ext_resource type="Texture2D" path="res://assets/characters/software/sword/code_sword.png" id="3_sword"]
+[ext_resource type="Texture2D" path="res://assets/characters/software/shield/windows_defender_shield.png" id="4_shield"]
+[ext_resource type="Script" path="res://scripts/skills/software/software_gadget.gd" id="5_gadget"]
+
+[node name="SoftwareVisual" type="Node2D"]
+script = ExtResource("1_sw")
+
+[node name="Rig" type="Node2D" parent="."]
+
+[node name="Body" type="AnimatedSprite2D" parent="Rig"]
+position = Vector2(0, -76.8)
+scale = Vector2(1.6, 1.6)
+texture_filter = 1
+sprite_frames = ExtResource("2_idle")
+animation = &"idle"
+autoplay = "idle"
+
+[node name="BackSwordPivot" type="Node2D" parent="Rig"]
+z_index = -1
+position = Vector2(-2, -76)
+rotation = 2.35
+
+[node name="BackSword" type="Sprite2D" parent="Rig/BackSwordPivot"]
+scale = Vector2(1.15, 1.15)
+texture_filter = 1
+texture = ExtResource("3_sword")
+centered = false
+offset = Vector2(-7, -6)
+
+[node name="SwordPivot" type="Node2D" parent="Rig"]
+visible = false
+position = Vector2(6, -40)
+
+[node name="Sword" type="Sprite2D" parent="Rig/SwordPivot"]
+scale = Vector2(1.6, 1.6)
+texture_filter = 1
+texture = ExtResource("3_sword")
+centered = false
+offset = Vector2(-7, -6)
+
+[node name="Shield" type="Sprite2D" parent="."]
+visible = false
+position = Vector2(26, -58)
+scale = Vector2(1.6, 1.6)
+texture_filter = 1
+texture = ExtResource("4_shield")
+
+[node name="Gadget" type="Node2D" parent="."]
+script = ExtResource("5_gadget")

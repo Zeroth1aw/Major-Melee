@@ -1,0 +1,129 @@
+[gd_resource type="SpriteFrames" format=3 uid="uid://cvccp1rvuq3u"]
+
+[ext_resource type="Texture2D" uid="uid://duy4egfxlqh3i" path="res://assets/characters/software/attack/software_attack_windup.png" id="1_hpmue"]
+[ext_resource type="Texture2D" uid="uid://cd115f6iifg86" path="res://assets/characters/software/attack/software_attack_slash.png" id="2_onnam"]
+[ext_resource type="Texture2D" uid="uid://dfcvxe72ggjev" path="res://assets/characters/software/attack/software_attack_follow.png" id="3_qy6ei"]
+[ext_resource type="Texture2D" uid="uid://d3p8qmn5uom81" path="res://assets/characters/software/block/software_block.png" id="4_p7as8"]
+[ext_resource type="Texture2D" uid="uid://1mxdy43mp7wy" path="res://assets/characters/software/fall/software_fall.png" id="5_reajp"]
+[ext_resource type="Texture2D" uid="uid://c8ncw0dajxykt" path="res://assets/characters/software/idle/software_idle_1.png" id="6_atjq2"]
+[ext_resource type="Texture2D" uid="uid://cwdig1yb1dus3" path="res://assets/characters/software/idle/software_idle_2.png" id="7_toacc"]
+[ext_resource type="Texture2D" uid="uid://bv7k7mwdwegyn" path="res://assets/characters/software/idle/software_idle_3.png" id="8_1jfnq"]
+[ext_resource type="Texture2D" uid="uid://brsm5fut4tjgw" path="res://assets/characters/software/idle/software_idle_4.png" id="9_ose82"]
+[ext_resource type="Texture2D" uid="uid://bfwua3bb1hkop" path="res://assets/characters/software/idle/software_idle_5.png" id="10_sg0ke"]
+[ext_resource type="Texture2D" uid="uid://b8wdjfh81a5ea" path="res://assets/characters/software/idle/software_idle_6.png" id="11_5hb6b"]
+[ext_resource type="Texture2D" uid="uid://8cofn0g710nx" path="res://assets/characters/software/idle/software_idle_7.png" id="12_nx67u"]
+[ext_resource type="Texture2D" uid="uid://3tbhqopc6rn7" path="res://assets/characters/software/idle/software_idle_8.png" id="13_gbana"]
+[ext_resource type="Texture2D" uid="uid://cy4rcmn84i3ch" path="res://assets/characters/software/jump/software_jump.png" id="14_boj12"]
+[ext_resource type="Texture2D" uid="uid://trqsfydr2jey" path="res://assets/characters/software/skill/software_operate.png" id="15_4amv1"]
+[ext_resource type="Texture2D" uid="uid://cym3wd2hw4s5f" path="res://assets/characters/software/run/software_run_1.png" id="16_xaayo"]
+[ext_resource type="Texture2D" uid="uid://bhiibnpgv4ywb" path="res://assets/characters/software/run/software_run_2.png" id="17_nny6a"]
+[ext_resource type="Texture2D" uid="uid://cbkge7ci77lgx" path="res://assets/characters/software/run/software_run_3.png" id="18_6hc3g"]
+[ext_resource type="Texture2D" uid="uid://cbvhjx45g16j6" path="res://assets/characters/software/run/software_run_4.png" id="19_dtoc5"]
+[ext_resource type="Texture2D" uid="uid://dnr61qljblrl3" path="res://assets/characters/software/skill/software_throw_windup.png" id="20_k650d"]
+[ext_resource type="Texture2D" uid="uid://pl2d42tw627o" path="res://assets/characters/software/skill/software_throw_release.png" id="21_k5vqo"]
+
+[resource]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("1_hpmue")
+}, {
+"duration": 1.0,
+"texture": ExtResource("2_onnam")
+}, {
+"duration": 1.0,
+"texture": ExtResource("3_qy6ei")
+}],
+"loop": 0,
+"name": &"attack",
+"speed": 10.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("4_p7as8")
+}],
+"loop": 1,
+"name": &"block",
+"speed": 1.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("5_reajp")
+}],
+"loop": 1,
+"name": &"fall",
+"speed": 1.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("6_atjq2")
+}, {
+"duration": 1.0,
+"texture": ExtResource("7_toacc")
+}, {
+"duration": 1.0,
+"texture": ExtResource("8_1jfnq")
+}, {
+"duration": 1.0,
+"texture": ExtResource("9_ose82")
+}, {
+"duration": 1.0,
+"texture": ExtResource("10_sg0ke")
+}, {
+"duration": 1.0,
+"texture": ExtResource("11_5hb6b")
+}, {
+"duration": 1.0,
+"texture": ExtResource("12_nx67u")
+}, {
+"duration": 1.0,
+"texture": ExtResource("13_gbana")
+}],
+"loop": 1,
+"name": &"idle",
+"speed": 10.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("14_boj12")
+}],
+"loop": 1,
+"name": &"jump",
+"speed": 1.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("15_4amv1")
+}],
+"loop": 1,
+"name": &"operate",
+"speed": 1.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("16_xaayo")
+}, {
+"duration": 1.0,
+"texture": ExtResource("17_nny6a")
+}, {
+"duration": 1.0,
+"texture": ExtResource("18_6hc3g")
+}, {
+"duration": 1.0,
+"texture": ExtResource("19_dtoc5")
+}],
+"loop": 1,
+"name": &"run",
+"speed": 10.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("20_k650d")
+}, {
+"duration": 1.0,
+"texture": ExtResource("21_k5vqo")
+}],
+"loop": 0,
+"name": &"throw",
+"speed": 8.0
+}]

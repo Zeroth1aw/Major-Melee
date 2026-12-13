@@ -1,0 +1,134 @@
+[gd_resource type="SpriteFrames" format=3 uid="uid://v882mmcwvooa"]
+
+[ext_resource type="Texture2D" uid="uid://cpheelybdn735" path="res://assets/characters/civil/attack/civil_attack_windup.png" id="1_rmwkk"]
+[ext_resource type="Texture2D" uid="uid://c1q5n3u0qny4g" path="res://assets/characters/civil/attack/civil_attack_slam.png" id="2_k7nk4"]
+[ext_resource type="Texture2D" uid="uid://d1ycqox1nqolx" path="res://assets/characters/civil/attack/civil_attack_follow.png" id="3_wq1ky"]
+[ext_resource type="Texture2D" uid="uid://c47aa0w8px2n0" path="res://assets/characters/civil/block/civil_block.png" id="4_8x1q7"]
+[ext_resource type="Texture2D" uid="uid://bl323nuqx7yat" path="res://assets/characters/civil/skill/civil_drill.png" id="5_wern8"]
+[ext_resource type="Texture2D" uid="uid://dqonhxt223gxt" path="res://assets/characters/civil/fall/civil_fall.png" id="6_wi6yi"]
+[ext_resource type="Texture2D" uid="uid://bpuj7cmur6blw" path="res://assets/characters/civil/idle/civil_idle_1.png" id="7_lbijv"]
+[ext_resource type="Texture2D" uid="uid://5hnm2i5n82fd" path="res://assets/characters/civil/idle/civil_idle_2.png" id="8_fs1bd"]
+[ext_resource type="Texture2D" uid="uid://1wt71dwxgeig" path="res://assets/characters/civil/idle/civil_idle_3.png" id="9_2rc7i"]
+[ext_resource type="Texture2D" uid="uid://4qvfge1jm3c0" path="res://assets/characters/civil/idle/civil_idle_4.png" id="10_ihy3u"]
+[ext_resource type="Texture2D" uid="uid://dm2r2muydvpsf" path="res://assets/characters/civil/idle/civil_idle_5.png" id="11_vyyol"]
+[ext_resource type="Texture2D" uid="uid://dibckp1kok8yy" path="res://assets/characters/civil/idle/civil_idle_6.png" id="12_o4jxo"]
+[ext_resource type="Texture2D" uid="uid://d16l8ahwy23fv" path="res://assets/characters/civil/idle/civil_idle_7.png" id="13_ustuo"]
+[ext_resource type="Texture2D" uid="uid://ra4o7eimnmta" path="res://assets/characters/civil/idle/civil_idle_8.png" id="14_dy17h"]
+[ext_resource type="Texture2D" uid="uid://cu3h8qrswh5e" path="res://assets/characters/civil/jump/civil_jump.png" id="15_tcxqp"]
+[ext_resource type="Texture2D" uid="uid://y2xrql6xlj0b" path="res://assets/characters/civil/run/civil_run_1.png" id="16_fayok"]
+[ext_resource type="Texture2D" uid="uid://1dkdqyc7rda6" path="res://assets/characters/civil/run/civil_run_2.png" id="17_buvna"]
+[ext_resource type="Texture2D" uid="uid://ddk0mg0mfdaja" path="res://assets/characters/civil/run/civil_run_3.png" id="18_rydj6"]
+[ext_resource type="Texture2D" uid="uid://8ubb1f46ny4e" path="res://assets/characters/civil/run/civil_run_4.png" id="19_gnpm8"]
+[ext_resource type="Texture2D" uid="uid://jqxbx10p7sep" path="res://assets/characters/civil/skill/civil_sit.png" id="20_48lhc"]
+[ext_resource type="Texture2D" uid="uid://cx33ns5yso0l0" path="res://assets/characters/civil/skill/civil_throw.png" id="21_ob5o2"]
+
+[resource]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("1_rmwkk")
+}, {
+"duration": 1.0,
+"texture": ExtResource("2_k7nk4")
+}, {
+"duration": 1.0,
+"texture": ExtResource("3_wq1ky")
+}],
+"loop": 0,
+"name": &"attack",
+"speed": 10.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("4_8x1q7")
+}],
+"loop": 1,
+"name": &"block",
+"speed": 1.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("5_wern8")
+}],
+"loop": 1,
+"name": &"drill",
+"speed": 1.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("6_wi6yi")
+}],
+"loop": 1,
+"name": &"fall",
+"speed": 1.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("7_lbijv")
+}, {
+"duration": 1.0,
+"texture": ExtResource("8_fs1bd")
+}, {
+"duration": 1.0,
+"texture": ExtResource("9_2rc7i")
+}, {
+"duration": 1.0,
+"texture": ExtResource("10_ihy3u")
+}, {
+"duration": 1.0,
+"texture": ExtResource("11_vyyol")
+}, {
+"duration": 1.0,
+"texture": ExtResource("12_o4jxo")
+}, {
+"duration": 1.0,
+"texture": ExtResource("13_ustuo")
+}, {
+"duration": 1.0,
+"texture": ExtResource("14_dy17h")
+}],
+"loop": 1,
+"name": &"idle",
+"speed": 10.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("15_tcxqp")
+}],
+"loop": 1,
+"name": &"jump",
+"speed": 1.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("16_fayok")
+}, {
+"duration": 1.0,
+"texture": ExtResource("17_buvna")
+}, {
+"duration": 1.0,
+"texture": ExtResource("18_rydj6")
+}, {
+"duration": 1.0,
+"texture": ExtResource("19_gnpm8")
+}],
+"loop": 1,
+"name": &"run",
+"speed": 10.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("20_48lhc")
+}],
+"loop": 1,
+"name": &"sit",
+"speed": 1.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("21_ob5o2")
+}],
+"loop": 1,
+"name": &"throw",
+"speed": 1.0
+}]
