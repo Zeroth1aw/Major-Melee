@@ -9,6 +9,7 @@ signal framed(match_id: int, tick: int, fighters: Array, entities: Array, active
 const VERSION := 1
 const PORT := 7777
 const AUTHORITY := 1
+const SECOND_LOCAL_SEAT := 1 << 2
 
 
 @rpc("any_peer", "reliable")
