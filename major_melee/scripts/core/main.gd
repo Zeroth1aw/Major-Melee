@@ -8,6 +8,8 @@ const DEFAULT_P2 := &"software"
 const RESULT_DELAY := 0.9   # KO 后延迟多久弹出结算面板（秒）
 
 @onready var _fighters: Array[Fighter] = [$Fighter1, $Fighter2]
+# Older Godot class caches may still register MatchSync as a script class.
+@onready var _match_sync: Node = get_node("/root/MatchSync")
 var _round_over := false
 var _winner: Fighter
 
@@ -28,7 +30,7 @@ func _ready() -> void:
 		_build_result_panel()
 	_fighters[0].setup_character(GameState.p1_pick if GameState.p1_pick != &"" else DEFAULT_P1)
 	_fighters[1].setup_character(GameState.p2_pick if GameState.p2_pick != &"" else DEFAULT_P2)
-	MatchSync.setup(_fighters)
+	_match_sync.call(&"setup", _fighters)
 	if not NetworkManager.is_online() or NetworkManager.is_server():
 		for fighter in _fighters:
 			fighter.died.connect(_on_fighter_died)
@@ -57,7 +59,7 @@ func _resolve_round() -> void:
 		if not fighter.is_dead:
 			winner = fighter.player_index
 	if NetworkManager.is_online():
-		MatchSession.finish(winner, MatchSync.capture_fighters())
+		MatchSession.finish(winner, _match_sync.call(&"capture_fighters"))
 	else:
 		_finish_round(winner)
 

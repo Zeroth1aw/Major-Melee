@@ -25,6 +25,8 @@ var _loaded := {}
 var _revision := 0
 var notice := ""
 
+@onready var _match_sync: Node = get_node("/root/MatchSync")
+
 
 func _ready() -> void:
 	NetworkManager.peer_joined.connect(_peer_joined)
@@ -227,7 +229,7 @@ func _result(epoch: int, winner: int, final_state: Array) -> void:
 		return
 	phase = Phase.FINISHED
 	if not NetworkManager.is_server():
-		MatchSync.apply_fighters(final_state, true)
+		_match_sync.call(&"apply_fighters", final_state, true)
 	print("[NET] Finished round=%d winner=%d" % [epoch, winner])
 	finished.emit(winner)
 	if NetworkManager.dedicated:

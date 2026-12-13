@@ -13,6 +13,7 @@ const ACTIONS := ["attack", "block", "jump", "stun", "toggle_code_blade", "skill
 const STALE_MS := 300
 
 @onready var fighter := get_parent() as Fighter
+@onready var _match_sync: Node = get_node("/root/MatchSync")
 var _axis := 0.0
 var _held := 0
 var _pressed := 0
@@ -42,9 +43,9 @@ func _physics_process(_delta: float) -> void:
 		if online and not NetworkManager.is_server():
 			_sequence += 1
 			if pressed:
-				MatchSync.buttons.rpc_id(1, MatchSession.round_id, _sequence, axis, held, pressed)
+				_match_sync.rpc_id(1, &"buttons", MatchSession.round_id, _sequence, axis, held, pressed)
 			else:
-				MatchSync.motion.rpc_id(1, MatchSession.round_id, _sequence, axis, held)
+				_match_sync.rpc_id(1, &"motion", MatchSession.round_id, _sequence, axis, held)
 			return
 		_axis = axis
 		_held = held
