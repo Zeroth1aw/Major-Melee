@@ -12,6 +12,7 @@ const MESSAGES := {
 	"host_only": "请在房主电脑上创建房间",
 }
 const LAYOUT_WIDTH := 460.0
+const ROOM_REQUEST_TIMEOUT_MS := 8000
 enum Mode { CAMPUS, SAME_SCREEN, LAN_HOST, LAN_JOIN }
 
 class PickControls:
@@ -27,6 +28,7 @@ var _changing_room := false
 var _leaving := false
 var _pending: Dictionary = {}
 var _endpoint := ""
+var _room_request_deadline := 0
 var _characters: Array = []
 var _skills: Array = []
 var _panel: PanelContainer
@@ -62,6 +64,15 @@ func _ready() -> void:
 	_build()
 	_update_mode()
 	_show_room()
+
+
+func _process(_delta: float) -> void:
+	if _room_request_deadline == 0 or Time.get_ticks_msec() < _room_request_deadline:
+		return
+	var message := "房间请求超时" if _network_ready else "连接服务端超时"
+	var failed_endpoint := _endpoint
+	_disconnect()
+	_exit_room("%s（%s），请重试" % [message, failed_endpoint])
 
 
 func _build() -> void:
@@ -252,19 +263,21 @@ func _send_or_connect(operation: String, data: Dictionary) -> void:
 	var endpoint := "%s:%d" % [host, port]
 	if _network_ready and endpoint == _endpoint:
 		_changing_room = true
+		_room_request_deadline = Time.get_ticks_msec() + ROOM_REQUEST_TIMEOUT_MS
 		Gateway.request.rpc_id(Gateway.AUTHORITY, operation, data)
 		return
 	if _network_ready:
 		_disconnect()
 	var peer := ENetMultiplayerPeer.new()
 	if peer.create_client(host, port) != OK:
-		_status.text = "无法连接服务端"
+		_status.text = "无法连接服务端（%s）" % endpoint
 		return
 	peer.host.compress(ENetConnection.COMPRESS_RANGE_CODER)
-	_status.text = "正在连接服务端…"
+	_status.text = "正在连接 %s…" % endpoint
 	_pending = {"operation": operation, "data": data}
 	_endpoint = endpoint
 	_changing_room = true
+	_room_request_deadline = Time.get_ticks_msec() + ROOM_REQUEST_TIMEOUT_MS
 	_mode_picker.disabled = true
 	multiplayer.multiplayer_peer = peer
 
@@ -274,8 +287,10 @@ func _connected() -> void:
 
 
 func _connection_failed() -> void:
+	var failed_endpoint := _endpoint
+	var message := "已与服务端断开连接" if _network_ready else "无法连接服务端"
 	_disconnect()
-	_exit_room("已与服务端断开连接")
+	_exit_room("%s（%s）" % [message, failed_endpoint] if not failed_endpoint.is_empty() else message)
 
 
 func _disconnect() -> void:
@@ -284,6 +299,7 @@ func _disconnect() -> void:
 	_leaving = false
 	_pending.clear()
 	_endpoint = ""
+	_room_request_deadline = 0
 	if multiplayer.multiplayer_peer is ENetMultiplayerPeer:
 		multiplayer.multiplayer_peer.close()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
@@ -310,12 +326,14 @@ func _event(event: String, data: Dictionary) -> void:
 				Gateway.request.rpc_id(Gateway.AUTHORITY, _pending.operation, _pending.data)
 				_pending.clear()
 		"error":
+			_room_request_deadline = 0
 			_changing_room = false
 			_mode_picker.disabled = false
 			if data.reason == "version":
 				_connection_failed()
 			_status.text = MESSAGES.get(data.reason, "操作失败")
 		"room":
+			_room_request_deadline = 0
 			_changing_room = false
 			_mode_picker.disabled = false
 			room = data
@@ -449,7 +467,11 @@ func _load_match(data: Dictionary) -> void:
 	arena = ArenaView.new()
 	add_child(arena)
 	move_child(arena, 0)
-	arena.setup(data.match_id, data.views, 2 if room.get("local_partner", 0) else 1)
+	var local_ids := PackedInt64Array([room.you])
+	var partner := int(room.get("local_partner", 0))
+	if partner:
+		local_ids.append(partner)
+	arena.setup(data.match_id, data.views, local_ids)
 	_panel.hide()
 	_request("loaded", {"match_id": data.match_id})
 

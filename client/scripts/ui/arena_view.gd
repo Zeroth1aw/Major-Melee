@@ -28,14 +28,15 @@ var _tick := 0
 var _entities: Dictionary[int, Node2D] = {}
 
 
-func setup(id: int, roster: Array, local_players := 1) -> void:
+func setup(id: int, roster: Array, local_player_ids: PackedInt64Array) -> void:
 	match_id = id
-	_local_players = local_players
+	_local_players = local_player_ids.size()
 	var stage := STAGE.new()
 	stage.z_index = -10
 	add_child(stage)
 	for info: Dictionary in roster:
 		var fighter := FIGHTER.instantiate() as FighterReplica
+		fighter.local_slot = local_player_ids.find(info.player_id) + 1
 		add_child(fighter)
 		fighter.setup(info)
 		fighter.add_to_group("fighters")

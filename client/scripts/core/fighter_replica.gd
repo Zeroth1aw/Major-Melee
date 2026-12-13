@@ -24,6 +24,8 @@ class MovementView:
 const L_CHARGE_MAX := 100.0
 var data: Dictionary
 var player_index: int
+# Zero for a remote fighter, otherwise the keyboard slot on this machine.
+var local_slot := 0
 var character_id: StringName
 var skills := SkillView.new()
 var movement := MovementView.new()
