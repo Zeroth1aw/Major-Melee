@@ -94,7 +94,7 @@ func _build() -> void:
 
 func _on_start_pressed() -> void:
 	AudioManager.play("ui_confirm")
-	get_tree().change_scene_to_file("res://scenes/room.tscn")
+	get_tree().change_scene_to_file("res://scenes/mode_select.tscn")
 
 
 func _on_exit_pressed() -> void:

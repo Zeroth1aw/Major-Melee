@@ -2,6 +2,8 @@ extends Control
 ## Common lobby for the campus server and companion servers.
 
 const UIStyle := preload("res://scripts/ui/ui_style.gd")
+const CharacterSelectScript := preload("res://scripts/ui/character_select.gd")
+const SkillSelectScript := preload("res://scripts/ui/skill_select.gd")
 const MESSAGES := {
 	"version": "客户端和服务端版本不兼容",
 	"invalid_code": "房间码无效或房间已关闭",
@@ -13,12 +15,6 @@ const MESSAGES := {
 }
 const LAYOUT_WIDTH := 460.0
 const ROOM_REQUEST_TIMEOUT_MS := 8000
-enum Mode { CAMPUS, SAME_SCREEN, LAN_HOST, LAN_JOIN }
-
-class PickControls:
-	var row: VBoxContainer
-	var character: OptionButton
-	var skills: Array[OptionButton] = []
 
 var room: Dictionary = {}
 var arena: ArenaView
@@ -29,8 +25,6 @@ var _leaving := false
 var _pending: Dictionary = {}
 var _endpoint := ""
 var _room_request_deadline := 0
-var _characters: Array = []
-var _skills: Array = []
 var _panel: PanelContainer
 var _top: VBoxContainer
 var _entrance: VBoxContainer
@@ -41,14 +35,19 @@ var _copy_code: Button
 var _invite_address: OptionButton
 var _copy_address: Button
 var _roster: Label
-var _mode_picker: OptionButton
 var _create_button: Button
 var _join_button: Button
 var _join_code: LineEdit
 var _campus_address: LineEdit
 var _address: LineEdit
 var _capacity: OptionButton
-var _picks: Array[PickControls] = []
+var _select: Control              # 光束选专业浮层
+var _skill_overlay: Control       # 交叉工程选技能浮层
+var _catalog := {"characters": [], "skills": []}
+var _skill_pick_seat := 1
+var _waiting: Label               # 未满员时的等待提示
+var _exit_match_button: Button    # 对局中的退出按钮
+var _back_button: Button         # 返回主菜单
 var _ready_button: Button
 var _recreate_button: Button
 var _arena_result := ""
@@ -63,8 +62,12 @@ func _ready() -> void:
 	multiplayer.server_disconnected.connect(_connection_failed)
 	add_child(_local_server)
 	_build()
-	_update_mode()
+	_apply_mode()
 	_show_room()
+	if _mode() == Session.Mode.SAME_SCREEN:
+		# 同屏：跳过入口面板，直接启动本机服务端并建房，进光束选角色页
+		_panel.visible = false
+		_create.call_deferred()
 
 
 func _process(_delta: float) -> void:
@@ -96,13 +99,6 @@ func _build() -> void:
 	_top.add_child(_status)
 	_entrance = VBoxContainer.new()
 	_top.add_child(_entrance)
-	_mode_picker = OptionButton.new()
-	_mode_picker.add_item("校园联机", Mode.CAMPUS)
-	_mode_picker.add_item("本地同屏", Mode.SAME_SCREEN)
-	_mode_picker.add_item("局域网 · 创建房间", Mode.LAN_HOST)
-	_mode_picker.add_item("局域网 · 加入房间", Mode.LAN_JOIN)
-	_mode_picker.item_selected.connect(_mode_changed)
-	_entrance.add_child(_mode_picker)
 	_capacity = OptionButton.new()
 	_capacity.add_item("双人对战", 2)
 	_capacity.add_item("三人混战", 3)
@@ -121,7 +117,7 @@ func _build() -> void:
 	_join_code.text_submitted.connect(func(_submitted: String) -> void: _join())
 	_entrance.add_child(_join_code)
 	_join_button = _button(_entrance, "加入房间", _join)
-	_button(_entrance, "返回主菜单", _back)
+	_back_button = _button(_entrance, "返回主菜单", _back)
 	_selection = VBoxContainer.new()
 	_selection.add_theme_constant_override("separation", 8)
 	_top.add_child(_selection)
@@ -133,29 +129,57 @@ func _build() -> void:
 	_copy_address = _button(_selection, "复制局域网地址", _copy_invite_address)
 	_roster = Label.new()
 	_selection.add_child(_roster)
-	_build_pick(1)
-	_build_pick(2)
 	_ready_button = _button(_selection, "准备", func() -> void: _request("ready"))
 	_recreate_button = _button(_selection, "重新创建房间", _create)
 	_button(_selection, "退出房间", _leave_room)
+	# 进房后的选人已由光束浮层接管，这套旧选择面板不再显示
+	_selection.visible = false
 
+	# 光束选专业 + 交叉工程选技能浮层（房间内替代旧下拉框选人）
+	_select = CharacterSelectScript.new()
+	_select.visible = false
+	add_child(_select)
+	UIStyle.full_rect(_select)
+	_select.pick_changed.connect(_on_pick_changed)
+	_select.skills_requested.connect(_on_skills_requested)
+	_select.confirm_pressed.connect(_on_select_confirm)
+	_select.back_pressed.connect(_on_select_back)
+	_skill_overlay = SkillSelectScript.new()
+	_skill_overlay.visible = false
+	add_child(_skill_overlay)
+	UIStyle.full_rect(_skill_overlay)
+	_skill_overlay.skills_confirmed.connect(_on_skills_confirmed)
+	_skill_overlay.cancelled.connect(_show_select_overlay)
 
-func _build_pick(seat: int) -> void:
-	var pick := PickControls.new()
-	pick.row = VBoxContainer.new()
-	_selection.add_child(pick.row)
-	var label := Label.new()
-	label.text = "P%d 角色" % seat
-	pick.row.add_child(label)
-	pick.character = OptionButton.new()
-	pick.character.item_selected.connect(_character_selected.bind(seat))
-	pick.row.add_child(pick.character)
-	for i in 3:
-		var skill := OptionButton.new()
-		skill.item_selected.connect(func(_index: int) -> void: _send_pick(seat))
-		pick.skills.append(skill)
-		pick.row.add_child(skill)
-	_picks.append(pick)
+	# 未满员等待提示（全员到齐才显示选专业浮层并播入场动画）
+	_waiting = Label.new()
+	_waiting.text = "等待玩家加入…"
+	_waiting.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_waiting.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_waiting.add_theme_font_size_override("font_size", 30)
+	_waiting.add_theme_color_override("font_color", UIStyle.GOLD)
+	_waiting.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	_waiting.add_theme_constant_override("outline_size", 6)
+	_waiting.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_waiting.visible = false
+	add_child(_waiting)
+	UIStyle.full_rect(_waiting)
+
+	# 对局中的退出按钮（右上角，结算/返回房间后隐藏）
+	_exit_match_button = Button.new()
+	_exit_match_button.text = "退出对局"
+	_exit_match_button.focus_mode = Control.FOCUS_NONE
+	_exit_match_button.custom_minimum_size = Vector2(120.0, 38.0)
+	_exit_match_button.anchor_left = 1.0
+	_exit_match_button.anchor_right = 1.0
+	_exit_match_button.offset_left = -136.0
+	_exit_match_button.offset_right = -16.0
+	_exit_match_button.offset_top = 12.0
+	_exit_match_button.offset_bottom = 50.0
+	_exit_match_button.visible = false
+	_exit_match_button.pressed.connect(_on_exit_match)
+	add_child(_exit_match_button)
+	UIStyle.style_ghost_button(_exit_match_button)
 
 
 func _button(parent: Control, label: String, action: Callable) -> Button:
@@ -170,15 +194,14 @@ func _create() -> void:
 	if _changing_room:
 		return
 	var capacity := int(room.get("capacity", _capacity.get_selected_id()))
-	if _mode() in [Mode.SAME_SCREEN, Mode.LAN_HOST] and _local_server.port == 0:
-		var same_screen := _mode() == Mode.SAME_SCREEN
+	if _mode() in [Session.Mode.SAME_SCREEN, Session.Mode.LAN_HOST] and _local_server.port == 0:
+		var same_screen := _mode() == Session.Mode.SAME_SCREEN
 		_changing_room = true
-		_mode_picker.disabled = true
 		_status.text = "正在启动本机服务端…"
 		var result := await _local_server.start(same_screen)
 		_changing_room = false
-		_mode_picker.disabled = false
 		if result != OK:
+			_panel.visible = true
 			_status.text = "缺少服务端组件，请完整解压游戏包" if result == ERR_FILE_NOT_FOUND else "本机服务端启动失败"
 			return
 		if not same_screen:
@@ -187,6 +210,10 @@ func _create() -> void:
 
 
 func _join() -> void:
+	if _mode() != Session.Mode.CAMPUS:
+		# 局域网：只凭房主地址加入（服务器在仅有唯一可加入房间时自动匹配）
+		_send_or_connect("join", {"code": ""})
+		return
 	var code := _join_code.text.strip_edges()
 	if code.length() != 6 or not code.is_valid_int() or code.begins_with("+") or code.begins_with("-"):
 		_status.text = "请输入六位数字"
@@ -195,24 +222,44 @@ func _join() -> void:
 
 
 func _mode() -> int:
-	return _mode_picker.get_selected_id()
+	return Session.mode
 
 
-func _mode_changed(_index: int) -> void:
-	_disconnect()
-	_status.text = ""
-	_update_mode()
-
-
-func _update_mode() -> void:
+func _apply_mode() -> void:
+	## 入口面板按所选联机方式裁剪：同屏没有入口（自动建房）。
 	var mode := _mode()
-	_capacity.visible = mode in [Mode.CAMPUS, Mode.LAN_HOST]
-	_create_button.visible = mode != Mode.LAN_JOIN
-	_create_button.text = "开始同屏" if mode == Mode.SAME_SCREEN else "创建房间"
-	_campus_address.visible = mode == Mode.CAMPUS
-	_address.visible = mode == Mode.LAN_JOIN
-	_join_code.visible = mode in [Mode.CAMPUS, Mode.LAN_JOIN]
-	_join_button.visible = _join_code.visible
+	var title := _top.get_child(0) as Label
+	if mode == Session.Mode.LAN_HOST or mode == Session.Mode.LAN_JOIN:
+		title.text = "局域网对战"
+		_capacity.visible = false
+		_campus_address.visible = false
+		# 建房与加入同屏：创建房间 / 房主地址 + 房间码加入 / 本机地址分享
+		_create_button.visible = true
+		_create_button.text = "创建房间"
+		_address.visible = true
+		_join_code.visible = false
+		_join_button.visible = true
+		_invite_address.visible = true
+		_copy_address.visible = true
+		_fill_invite_addresses(Gateway.PORT)
+		_invite_address.get_parent().remove_child(_invite_address)
+		_copy_address.get_parent().remove_child(_copy_address)
+		# 分组排序：建房区（创建/本机地址/复制）→ 加入区（房主地址/加入）→ 返回
+		_entrance.add_child(_invite_address)
+		_entrance.add_child(_copy_address)
+		for node: Control in [_invite_address, _copy_address, _address, _join_button, _back_button]:
+			_entrance.move_child(node, _entrance.get_child_count())
+	else:
+		title.text = "校园服务器对战"
+		_capacity.visible = true
+		_campus_address.visible = true
+		_create_button.visible = true
+		_create_button.text = "创建房间"
+		_address.visible = false
+		_join_code.visible = true
+		_join_button.visible = true
+		_invite_address.visible = false
+		_copy_address.visible = false
 
 
 func _fill_invite_addresses(port: int) -> void:
@@ -260,8 +307,11 @@ func _send_or_connect(operation: String, data: Dictionary) -> void:
 	var host := "127.0.0.1"
 	var port := _local_server.port
 	var mode := _mode()
-	if mode in [Mode.CAMPUS, Mode.LAN_JOIN]:
-		var campus := mode == Mode.CAMPUS
+	# 局域网加入也走输入的房主地址；建房/同屏走本机服务端
+	var join_by_address: bool = mode == Session.Mode.CAMPUS \
+		or (mode in [Session.Mode.LAN_HOST, Session.Mode.LAN_JOIN] and operation == "join")
+	if join_by_address:
+		var campus := mode == Session.Mode.CAMPUS
 		var entry := _campus_address if campus else _address
 		var address := entry.text.strip_edges().rsplit(":", true, 1)
 		if address.size() == 1 and campus:
@@ -292,7 +342,6 @@ func _send_or_connect(operation: String, data: Dictionary) -> void:
 	_endpoint = endpoint
 	_changing_room = true
 	_room_request_deadline = Time.get_ticks_msec() + ROOM_REQUEST_TIMEOUT_MS
-	_mode_picker.disabled = true
 	multiplayer.multiplayer_peer = peer
 
 
@@ -318,7 +367,6 @@ func _disconnect() -> void:
 		multiplayer.multiplayer_peer.close()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	_local_server.stop()
-	_mode_picker.disabled = false
 
 
 func _request(operation: String, extra: Dictionary = {}) -> void:
@@ -332,9 +380,8 @@ func _event(event: String, data: Dictionary) -> void:
 	match event:
 		"welcome":
 			_network_ready = true
-			_characters = data.characters
-			_skills = data.skills
-			_populate_options()
+			_catalog = {"characters": data.get("characters", []), "skills": data.get("skills", [])}
+			_select.setup({"characters": _catalog["characters"], "skills": _catalog["skills"]})
 			_status.text = ""
 			if not _pending.is_empty():
 				Gateway.request.rpc_id(Gateway.AUTHORITY, _pending.operation, _pending.data)
@@ -342,14 +389,12 @@ func _event(event: String, data: Dictionary) -> void:
 		"error":
 			_room_request_deadline = 0
 			_changing_room = false
-			_mode_picker.disabled = false
 			if data.reason == "version":
 				_connection_failed()
 			_status.text = MESSAGES.get(data.reason, "操作失败")
 		"room":
 			_room_request_deadline = 0
 			_changing_room = false
-			_mode_picker.disabled = false
 			room = data
 			_show_room()
 		"left", "closed":
@@ -377,84 +422,80 @@ func _event(event: String, data: Dictionary) -> void:
 			_show_room()
 
 
-func _populate_options() -> void:
-	for pick in _picks:
-		pick.character.clear()
-		for entry: Dictionary in _characters:
-			pick.character.add_item(entry.label)
-			pick.character.set_item_metadata(pick.character.item_count - 1, entry.id)
-		for i in 3:
-			var button := pick.skills[i]
-			button.clear()
-			for skill: Dictionary in _skills:
-				if skill.slot == i:
-					button.add_item(skill.char_name + " · " + skill.name)
-					button.set_item_metadata(button.item_count - 1, skill.key)
+func _on_pick_changed(seat: int, character: StringName) -> void:
+	_arena_result = ""
+	_request("choose", {"character": character, "skills": PackedStringArray(), "seat": seat})
 
 
-func _character_selected(_index: int, seat: int) -> void:
-	var pick := _picks[seat - 1]
-	var interdisciplinary: bool = pick.character.get_selected_metadata() == &"interdisciplinary"
-	for skill in pick.skills:
-		skill.visible = interdisciplinary
-	_send_pick(seat)
+func _on_skills_requested(seat: int) -> void:
+	_skill_pick_seat = seat
+	_skill_overlay.setup(seat, _member_skills(seat), _catalog["skills"])
+	_select.hide()
+	_skill_overlay.show()
 
 
-func _send_pick(seat: int) -> void:
-	var pick := _picks[seat - 1]
-	var choice: StringName = pick.character.get_selected_metadata()
+func _on_skills_confirmed(seat: int, skills: PackedStringArray) -> void:
+	_arena_result = ""
+	_request("choose", {"character": &"interdisciplinary", "skills": skills, "seat": seat})
+	_show_select_overlay()
+
+
+func _show_select_overlay() -> void:
+	_skill_overlay.hide()
+	_select.show()
+
+
+func _on_exit_match() -> void:
+	AudioManager.play("ui_back")
+	_on_select_back()
+
+
+func _on_select_confirm() -> void:
+	_arena_result = ""
+	_request("ready")
+
+
+func _on_select_back() -> void:
+	if int(room.get("local_partner", 0)) > 0:
+		_back()
+	else:
+		_leave_room()
+
+
+func _member_skills(seat: int) -> PackedStringArray:
+	var player_id: int = room.you
+	if seat == 2:
+		player_id = int(room.get("local_partner", 0))
+	var player: Dictionary = room.members.get(player_id, {})
+	return _to_packed(player.get("skills", PackedStringArray()))
+
+
+func _to_packed(value: Variant) -> PackedStringArray:
 	var keys := PackedStringArray()
-	if choice == &"interdisciplinary":
-		for skill in pick.skills:
-			keys.append(skill.get_selected_metadata())
-	_request("choose", {"character": choice, "skills": keys, "seat": seat})
+	if value is PackedStringArray:
+		keys = value
+	elif value is Array:
+		for key: Variant in value:
+			keys.append(StringName(key))
+	return keys
 
 
 func _show_room() -> void:
 	var inside := not room.is_empty()
-	_panel.visible = not arena or not _arena_result.is_empty()
-	_entrance.visible = not inside
-	_selection.visible = inside
+	var full: bool = inside and room.members.size() >= int(room.get("capacity", 2))
+	_panel.visible = not inside
+	_select.visible = inside and not arena and full
+	_skill_overlay.visible = false
+	_waiting.visible = inside and not arena and not full
+	if _waiting.visible:
+		_waiting.text = "等待玩家加入（%d/%d）…　Esc 退出房间" % [room.members.size(), int(room.get("capacity", 2))]
 	if not inside:
 		return
-	_status.text = _arena_result
+	if full:
+		_select.announce()
 	var partner := int(room.get("local_partner", 0))
-	_room_code.text = "本地双人对战" if partner else "房间码  %s     %d / %d" % [room.code, room.members.size(), room.capacity]
-	_copy_code.visible = not partner
-	_invite_address.visible = _mode() == Mode.LAN_HOST
-	_copy_address.visible = _invite_address.visible
-	_recreate_button.visible = _mode() != Mode.LAN_JOIN
-	var lines := PackedStringArray()
-	var count := 0
-	for id: int in room.members:
-		count += 1
-		var player: Dictionary = room.members[id]
-		var label := String(player.character)
-		for entry: Dictionary in _characters:
-			if entry.id == player.character:
-				label = entry.label
-				break
-		var suffix := "（你）" if id == room.you and not partner else ""
-		lines.append("P%d    %s%s    %s" % [count, label, suffix, "已准备" if player.ready else "等待准备"])
-	_roster.visible = not partner
-	_roster.text = "\n".join(lines)
-	var me: Dictionary = room.members[room.you]
-	_ready_button.text = "取消准备" if me.ready else ("准备再战" if not _arena_result.is_empty() else "准备")
-	if partner:
-		_ready_button.text = "再战" if not _arena_result.is_empty() else "开始对战"
-	_show_pick(1, me)
-	_picks[1].row.visible = partner > 0
-	if partner:
-		_show_pick(2, room.members[partner])
-
-
-func _show_pick(seat: int, player: Dictionary) -> void:
-	var pick := _picks[seat - 1]
-	_select_metadata(pick.character, player.character)
-	for i in 3:
-		pick.skills[i].visible = player.character == &"interdisciplinary"
-		if player.skills.size() == 3:
-			_select_metadata(pick.skills[i], player.skills[i])
+	_select.sync_members(room.members, room.you, partner)
+	_select.set_result(_arena_result)
 
 
 func _show_result(winner: int) -> void:
@@ -469,13 +510,6 @@ func _show_result(winner: int) -> void:
 	AudioManager.play("win" if winner == room.you else "lose")
 
 
-func _select_metadata(button: OptionButton, value: Variant) -> void:
-	for i in button.item_count:
-		if button.get_item_metadata(i) == value:
-			button.select(i)
-			return
-
-
 func _load_match(data: Dictionary) -> void:
 	_clear_arena()
 	arena = ArenaView.new()
@@ -487,10 +521,15 @@ func _load_match(data: Dictionary) -> void:
 		local_ids.append(partner)
 	arena.setup(data.match_id, data.views, local_ids)
 	_panel.hide()
+	_select.hide()
+	_skill_overlay.hide()
+	_waiting.hide()
+	_exit_match_button.show()
 	_request("loaded", {"match_id": data.match_id})
 
 
 func _clear_arena() -> void:
+	_exit_match_button.hide()
 	if arena:
 		arena.playing = false
 		remove_child(arena)
@@ -517,8 +556,10 @@ func _leave_room() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("ui_cancel"):
-		if room.is_empty():
-			_back()
-		else:
-			_leave_room()
+	if not event.is_action_pressed("ui_cancel"):
+		return
+	if room.is_empty():
+		_back()
+	elif not _select.visible:
+		# 等待加入阶段还没有选人浮层，Esc 直接退出房间
+		_on_select_back()
