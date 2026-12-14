@@ -2,6 +2,7 @@ class_name LocalServer
 extends Node
 ## Starts the companion server for LAN and same-screen play.
 
+const DEFAULT_PORT := 7777
 const START_TIMEOUT_MS := 8000
 const IMPORT_TIMEOUT_MS := 40000
 
@@ -40,8 +41,9 @@ func start(same_screen: bool) -> Error:
 	if not _write_lease():
 		stop()
 		return ERR_CANT_CREATE
+	# 固定 7777：防火墙规则（MajorMelee-7777）按端口放行，随机端口会被拦截
 	args.append_array(["--log-file", ProjectSettings.globalize_path("user://local-server.log"),
-		"--", "--port", "0", "--ready-file", _ready_file, "--lease-file", _lease_file])
+		"--", "--port", str(DEFAULT_PORT), "--ready-file", _ready_file, "--lease-file", _lease_file])
 	if same_screen:
 		args.append("--same-screen")
 	_pid = OS.create_process(executable, args, false)

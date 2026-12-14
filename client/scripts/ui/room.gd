@@ -73,7 +73,7 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	if _room_request_deadline == 0 or Time.get_ticks_msec() < _room_request_deadline:
 		return
-	var message := "房间请求超时" if _network_ready else "连接服务端超时"
+	var message := "房间请求超时" if _network_ready else "连接服务端超时（请检查房主防火墙是否放行 UDP 7777）"
 	var failed_endpoint := _endpoint
 	_disconnect()
 	_exit_room("%s（%s），请重试" % [message, failed_endpoint])
@@ -202,7 +202,7 @@ func _create() -> void:
 		_changing_room = false
 		if result != OK:
 			_panel.visible = true
-			_status.text = "缺少服务端组件，请完整解压游戏包" if result == ERR_FILE_NOT_FOUND else "本机服务端启动失败"
+			_status.text = "缺少服务端组件，请完整解压游戏包" if result == ERR_FILE_NOT_FOUND else "本机服务端启动失败（UDP 7777 被占用或被防火墙拦截）"
 			return
 		if not same_screen:
 			_fill_invite_addresses(_local_server.port)
