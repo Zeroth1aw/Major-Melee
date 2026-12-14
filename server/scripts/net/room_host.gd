@@ -138,6 +138,17 @@ func _request(peer: int, operation: String, data: Dictionary) -> void:
 			var code: Variant = data.get("code", "")
 			if code is String and code.length() == 6:
 				_join(peer, code, room)
+			elif code is String and code.is_empty():
+				# 空房间码：局域网 companion server 场景，服务端只有一个可加入
+				# 房间时直接加入（校园服务器房间多，仍必须带码）
+				var joinable: Array = []
+				for candidate: Room in _rooms.values():
+					if candidate.phase in [Phase.LOBBY, Phase.RESULTS] and candidate.members.size() < candidate.capacity:
+						joinable.append(candidate)
+				if joinable.size() == 1:
+					_join(peer, joinable[0].code, room)
+				else:
+					_error(peer, "invalid_code")
 			else:
 				_error(peer, "invalid_code")
 		"leave":
