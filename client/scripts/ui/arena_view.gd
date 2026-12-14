@@ -34,9 +34,11 @@ func setup(id: int, roster: Array, local_player_ids: PackedInt64Array) -> void:
 	var stage := STAGE.new()
 	stage.z_index = -10
 	add_child(stage)
-	for info: Dictionary in roster:
+	for index in roster.size():
+		var info: Dictionary = roster[index]
 		var fighter := FIGHTER.instantiate() as FighterReplica
 		fighter.local_slot = local_player_ids.find(info.player_id) + 1
+		fighter.player_slot = index + 1
 		add_child(fighter)
 		fighter.setup(info)
 		fighter.add_to_group("fighters")

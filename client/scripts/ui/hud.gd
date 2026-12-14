@@ -28,15 +28,25 @@ func _refresh_fighters() -> void:
 	for node in get_tree().get_nodes_in_group("fighters"):
 		if node is FighterReplica:
 			_fighters.append(node)
+	_fighters.sort_custom(func(a: FighterReplica, b: FighterReplica) -> bool:
+		return a.player_slot < b.player_slot)
+
+
+func _view_size() -> Vector2:
+	# Anchors cannot size this control under a Node2D parent (the FULL_RECT
+	# preset applied after add_child even resets it to zero), so layout always
+	# reads the viewport instead of `size`.
+	return get_viewport_rect().size
 
 
 func _draw() -> void:
 	var font := ThemeDB.fallback_font
+	var view := _view_size()
 	for fighter in _fighters:
 		if fighter == null or fighter.data == null:
 			continue
 		var index := _fighters.find(fighter)
-		var stride := (size.x - 80.0 - BAR_WIDTH) / maxf(_fighters.size() - 1, 1)
+		var stride := (view.x - 80.0 - BAR_WIDTH) / maxf(_fighters.size() - 1, 1)
 		var x := 40.0 + index * stride
 		_draw_player(fighter, Vector2(x, 34.0), font)
 	_draw_help(font)
@@ -49,8 +59,10 @@ func _draw_player(fighter: FighterReplica, origin: Vector2, font: Font) -> void:
 	var title := String(fighter.data.display_name)
 	if same_screen:
 		title = "P%d  %s" % [fighter.local_slot, title]
-	elif fighter.local_slot == 1:
-		title = "你 · %s" % title
+	else:
+		# Networked play: every fighter is driven by the default P1 keys.
+		var you := "（你）" if fighter.local_slot != 0 else ""
+		title = "P%d  %s%s" % [fighter.player_slot, title, you]
 	draw_string(font, Vector2(x, y - 10.0), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(1, 1, 1, 0.92))
 
 	draw_rect(Rect2(x, y, BAR_WIDTH, BAR_HEIGHT), Color(0, 0, 0, 0.55), true)
@@ -64,7 +76,9 @@ func _draw_player(fighter: FighterReplica, origin: Vector2, font: Font) -> void:
 	var hp_text := "%d / %d" % [ceili(fighter.health), int(fighter.data.max_health)]
 	draw_string(font, Vector2(x + 8.0, y + 17.0), hp_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1, 1, 1, 0.95))
 
-	if fighter.local_slot == 0:
+	# Same-screen remote seats never exist; in LAN/server play every fighter
+	# shows the shared P1 key layout so all players can read the controls.
+	if same_screen and fighter.local_slot == 0:
 		return
 	var row_y := y + BAR_HEIGHT + 6.0
 	var buff_x := x
@@ -165,11 +179,12 @@ func _draw_help(font: Font) -> void:
 	]
 	if same_screen:
 		lines.insert(1, "P2   ←/→ 移动   ↑ 跳跃   / 普攻   B/N/M 技能   ↓ 格挡")
+	var view := _view_size()
 	for i in lines.size():
 		var text: String = lines[i]
 		var text_size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14)
 		var alpha := 0.6 if i < 2 else 0.4
 		draw_string(
-			font, Vector2((size.x - text_size.x) * 0.5, size.y - 22.0 - float(lines.size() - 1 - i) * 20.0),
+			font, Vector2((view.x - text_size.x) * 0.5, view.y - 22.0 - float(lines.size() - 1 - i) * 20.0),
 			text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1, 1, 1, alpha)
 		)
