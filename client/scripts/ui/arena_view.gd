@@ -39,6 +39,7 @@ func setup(id: int, roster: Array, local_player_ids: PackedInt64Array) -> void:
 		var fighter := FIGHTER.instantiate() as FighterReplica
 		fighter.local_slot = local_player_ids.find(info.player_id) + 1
 		fighter.player_slot = index + 1
+		fighter.scale = Vector2(1.25, 1.25)
 		add_child(fighter)
 		fighter.setup(info)
 		fighter.add_to_group("fighters")

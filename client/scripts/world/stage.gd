@@ -26,7 +26,7 @@ func _draw() -> void:
 	var bob := sin(_time * 1.6) * 3.0
 	var cw := 170.0
 	var ch := cw * float(CAT.get_height()) / float(CAT.get_width())
-	draw_texture_rect(CAT, Rect2(572.0, 138.0 + bob, cw, ch), false)
+	draw_texture_rect(CAT, Rect2(572.0, 176.0 + bob, cw, ch), false)
 
 	# 战斗基准元素
 	draw_rect(Rect2(0.0, FLOOR_Y, w, 6.0), Color(1, 1, 1, 0.08), true)
