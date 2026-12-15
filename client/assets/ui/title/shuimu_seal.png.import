@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://clnx6jfmcfo8h"
-path="res://.godot/imported/shuimu_emblem.png-db6270070c212273d46d329ae6384fe0.ctex"
+uid="uid://qtk38wmnloeb"
+path="res://.godot/imported/shuimu_seal.png-4a035d39ba1ad2d3c1f579e1147ae380.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ui/title/shuimu_emblem.png"
-dest_files=["res://.godot/imported/shuimu_emblem.png-db6270070c212273d46d329ae6384fe0.ctex"]
+source_file="res://assets/ui/title/shuimu_seal.png"
+dest_files=["res://.godot/imported/shuimu_seal.png-4a035d39ba1ad2d3c1f579e1147ae380.ctex"]
 
 [params]
 

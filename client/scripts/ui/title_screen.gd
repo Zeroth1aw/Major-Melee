@@ -10,7 +10,8 @@ const PILLAR_COLORS := [
 ]
 const WATER_Y := 560.0
 
-var _emblem_tex: Texture2D = preload("res://assets/ui/title/shuimu_emblem.png")
+var _ink_tex: Texture2D = preload("res://assets/ui/title/shuimu_ink.png")
+var _seal_tex: Texture2D = preload("res://assets/ui/title/shuimu_seal.png")
 
 var _time := 0.0
 
@@ -122,12 +123,17 @@ func _draw() -> void:
 	# 七道光柱（自水下汇聚向标题上方）
 	for i in 7:
 		_draw_pillar(i)
-	# 书院院徽水印（右侧，压在光柱上）
-	if _emblem_tex != null:
-		var ew := 244.0
-		var eh := ew * float(_emblem_tex.get_height()) / float(_emblem_tex.get_width())
-		draw_texture_rect(_emblem_tex, Rect2(966.0, 72.0, ew, eh), false,
+	# 书院题字与朱印（右侧，压在光柱上）
+	if _ink_tex != null:
+		var iw := 250.0
+		var ih := iw * float(_ink_tex.get_height()) / float(_ink_tex.get_width())
+		draw_texture_rect(_ink_tex, Rect2(952.0, 84.0, iw, ih), false,
 			Color(1, 1, 1, 0.9))
+	if _seal_tex != null:
+		var sw := 118.0
+		var sh := sw * float(_seal_tex.get_height()) / float(_seal_tex.get_width())
+		draw_texture_rect(_seal_tex, Rect2(1128.0, 322.0, sw, sh), false,
+			Color(1, 1, 1, 0.92))
 	# 月亮与光晕（移到左上保持构图平衡）
 	_draw_moon(Vector2(212, 122))
 	# 水面
