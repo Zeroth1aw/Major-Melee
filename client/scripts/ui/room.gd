@@ -78,6 +78,8 @@ func _ready() -> void:
 	theme = UIStyle.theme()
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	Gateway.updated.connect(_event)
+	Gateway.updated.connect(func(event: String, _data: Dictionary) -> void:
+		print("T=", Time.get_ticks_msec(), " EV=", event))
 	multiplayer.connected_to_server.connect(_connected)
 	multiplayer.connection_failed.connect(_connection_failed)
 	multiplayer.server_disconnected.connect(_connection_failed)
@@ -175,7 +177,7 @@ func _build() -> void:
 	_copy_code = _button(_selection, "复制房间码", func() -> void: DisplayServer.clipboard_set(String(room.code)))
 	_invite_address = OptionButton.new()
 	_selection.add_child(_invite_address)
-	_copy_address = _button(_selection, "复制局域网地址", _copy_invite_address)
+	_copy_address = _button(_selection, "复制本机地址（发给对方）", _copy_invite_address)
 	_roster = Label.new()
 	_selection.add_child(_roster)
 	_ready_button = _button(_selection, "准备", func() -> void: _request("ready"))
@@ -248,6 +250,11 @@ func _build() -> void:
 	_result_repick = _button(result_box, "重新选角色再战", _on_result_repick)
 	_result_ready = _button(result_box, "立即重开", _on_result_accept)
 	_result_exit = _button(result_box, "退出", _on_select_back)
+	# 结果按钮默认隐藏，仅在结算时显示
+	_result_restart.visible = false
+	_result_repick.visible = false
+	_result_ready.visible = false
+	_result_exit.visible = false
 
 	# 未满员等待提示（全员到齐才显示选专业浮层并播入场动画）
 	_waiting = VBoxContainer.new()
@@ -583,6 +590,8 @@ func _event(event: String, data: Dictionary) -> void:
 		"play":
 			if arena and arena.match_id == data.match_id:
 				arena.playing = true
+				# 重置帧流心跳基准，避免上一局的旧时间戳误触发掉线
+				_last_frame_ms = Time.get_ticks_msec()
 		"effect":
 			if arena and arena.match_id == data.match_id:
 				arena.effect(data.event)
@@ -718,7 +727,7 @@ func _show_room() -> void:
 			_waiting_copy.text = "复制房主地址（%s）" % _invite_text()
 
 	# 房客：房主请求重新开始 → 显示准备按钮；房主重选专业 → 自己也清空并回到选专业页
-	if result_active and not is_host and not arena:
+	if result_active and not is_host:
 		if others_ready:
 			others_cleared = false
 		elif others_cleared and not _repick_synced:
