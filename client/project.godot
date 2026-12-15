@@ -126,7 +126,7 @@ p2_stun={
 
 [network]
 
-major_melee/server_host="183.172.63.251"
+major_melee/server_host="183.172.63.182"
 major_melee/server_port=7777
 
 [physics]
