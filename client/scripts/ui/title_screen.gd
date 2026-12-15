@@ -2,6 +2,7 @@ extends Control
 ##
 
 const UIStyle = preload("res://scripts/ui/ui_style.gd")
+const TitleRunners = preload("res://scripts/ui/title_runners.gd")
 
 # 七个培养方向的主题色（对应技能图鉴）
 const PILLAR_COLORS := [
@@ -27,6 +28,9 @@ func _ready() -> void:
 
 
 func _build() -> void:
+	# 角色巡游层（背景之上、UI 控件之下）
+	var runners := TitleRunners.new()
+	add_child(runners)
 
 	var center := CenterContainer.new()
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
