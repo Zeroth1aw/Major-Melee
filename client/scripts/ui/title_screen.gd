@@ -10,6 +10,8 @@ const PILLAR_COLORS := [
 ]
 const WATER_Y := 560.0
 
+var _emblem_tex: Texture2D = preload("res://assets/ui/title/shuimu_emblem.png")
+
 var _time := 0.0
 
 
@@ -117,11 +119,17 @@ func _draw() -> void:
 	var h := 720.0
 	# 夜空渐变
 	_draw_gradient(Rect2(0, 0, w, WATER_Y), Color("#070b16"), Color("#0d1526"))
-	# 月亮与光晕
-	_draw_moon(Vector2(1058, 118))
 	# 七道光柱（自水下汇聚向标题上方）
 	for i in 7:
 		_draw_pillar(i)
+	# 书院院徽水印（右侧，压在光柱上）
+	if _emblem_tex != null:
+		var ew := 300.0
+		var eh := ew * float(_emblem_tex.get_height()) / float(_emblem_tex.get_width())
+		draw_texture_rect(_emblem_tex, Rect2(932.0, 92.0, ew, eh), false,
+			Color(1, 1, 1, 0.9))
+	# 月亮与光晕（移到左上保持构图平衡）
+	_draw_moon(Vector2(212, 122))
 	# 水面
 	_draw_gradient(Rect2(0, WATER_Y, w, h - WATER_Y), Color("#0b1220"), Color("#060a12"))
 	draw_line(Vector2(0, WATER_Y), Vector2(w, WATER_Y), Color(0.6, 0.7, 0.9, 0.10), 2.0)
