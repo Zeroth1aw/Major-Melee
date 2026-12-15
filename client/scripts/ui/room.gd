@@ -45,9 +45,26 @@ var _select: Control              # 光束选专业浮层
 var _skill_overlay: Control       # 交叉工程选技能浮层
 var _catalog := {"characters": [], "skills": []}
 var _skill_pick_seat := 1
-var _waiting: Label               # 未满员时的等待提示
+var _waiting: VBoxContainer       # 未满员时的等待提示
+var _waiting_label: Label
+var _waiting_copy: Button         # 复制房主地址（仅局域网）
+var _result_panel: CenterContainer # 结算面板：胜负 + 再战选项
+var _result_title: Label
+var _result_status: Label
+var _result_restart: Button        # 直接重新开始（房主/同屏）
+var _result_repick: Button         # 重新选角色再战（房主/同屏）
+var _result_ready: Button          # 房客接受再战（房主请求重新开始后出现）
+var _result_exit: Button           # 退出
+var _winner_id := 0
+var _repick_synced := false        # 房客检测到房主重选后只清空自己一次
 var _exit_match_button: Button    # 对局中的退出按钮
 var _back_button: Button         # 返回主菜单
+var _lan_create_group: PanelContainer  # 创建房间区（局域网/服务器共用）
+var _lan_join_group: PanelContainer    # 加入房间区（局域网/服务器共用）
+var _lan_create_box: VBoxContainer
+var _lan_join_box: VBoxContainer
+var _addr_group: PanelContainer        # 服务端地址区（仅校园服务器）
+var _addr_box: VBoxContainer
 var _ready_button: Button
 var _recreate_button: Button
 var _arena_result := ""
@@ -117,6 +134,20 @@ func _build() -> void:
 	_join_code.text_submitted.connect(func(_submitted: String) -> void: _join())
 	_entrance.add_child(_join_code)
 	_join_button = _button(_entrance, "加入房间", _join)
+	# 入口分区分组：服务端地址 / 创建房间 / 加入房间（局域网与服务器共用结构）
+	_lan_create_group = _make_lan_group("创建房间（房主）")
+	_lan_create_box = _lan_create_group.get_meta("box")
+	_lan_join_group = _make_lan_group("加入房间（房客）")
+	_lan_join_box = _lan_join_group.get_meta("box")
+	_addr_group = _make_lan_group("服务端地址")
+	_addr_box = _addr_group.get_meta("box")
+	_entrance.add_child(_addr_group)
+	_entrance.add_child(_lan_create_group)
+	_entrance.add_child(_lan_join_group)
+	_lan_create_group.visible = false
+	_lan_join_group.visible = false
+	_addr_group.visible = false
+
 	_back_button = _button(_entrance, "返回主菜单", _back)
 	_selection = VBoxContainer.new()
 	_selection.add_theme_constant_override("separation", 8)
@@ -151,19 +182,62 @@ func _build() -> void:
 	_skill_overlay.skills_confirmed.connect(_on_skills_confirmed)
 	_skill_overlay.cancelled.connect(_show_select_overlay)
 
+	# 结算面板：某某获胜！ + 直接重新开始 / 重新选角色再战 / 退出
+	_result_panel = CenterContainer.new()
+	_result_panel.visible = false
+	_result_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_result_panel)
+	UIStyle.full_rect(_result_panel)
+	var result_panel_box := PanelContainer.new()
+	result_panel_box.custom_minimum_size = Vector2(420.0, 0.0)
+	result_panel_box.add_theme_stylebox_override("panel", UIStyle.panel_style(UIStyle.PANEL_BG, UIStyle.GOLD, 1, 12, 24.0))
+	_result_panel.add_child(result_panel_box)
+	var result_box := VBoxContainer.new()
+	result_box.add_theme_constant_override("separation", 12)
+	result_panel_box.add_child(result_box)
+	_result_title = Label.new()
+	_result_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_result_title.add_theme_font_size_override("font_size", 34)
+	_result_title.add_theme_color_override("font_color", UIStyle.GOLD)
+	result_box.add_child(_result_title)
+	_result_status = Label.new()
+	_result_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_result_status.add_theme_font_size_override("font_size", 15)
+	_result_status.add_theme_color_override("font_color", UIStyle.MUTED_COLOR)
+	result_box.add_child(_result_status)
+	_result_restart = _button(result_box, "直接重新开始", _on_result_restart)
+	_result_repick = _button(result_box, "重新选角色再战", _on_result_repick)
+	_result_ready = _button(result_box, "准备", _on_select_confirm)
+	_result_exit = _button(result_box, "退出", _on_select_back)
+
 	# 未满员等待提示（全员到齐才显示选专业浮层并播入场动画）
-	_waiting = Label.new()
-	_waiting.text = "等待玩家加入…"
-	_waiting.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_waiting.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_waiting.add_theme_font_size_override("font_size", 30)
-	_waiting.add_theme_color_override("font_color", UIStyle.GOLD)
-	_waiting.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
-	_waiting.add_theme_constant_override("outline_size", 6)
+	_waiting = VBoxContainer.new()
+	_waiting.alignment = BoxContainer.ALIGNMENT_CENTER
+	_waiting.add_theme_constant_override("separation", 14)
 	_waiting.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_waiting.visible = false
 	add_child(_waiting)
 	UIStyle.full_rect(_waiting)
+	_waiting_label = Label.new()
+	_waiting_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_waiting_label.add_theme_font_size_override("font_size", 30)
+	_waiting_label.add_theme_color_override("font_color", UIStyle.GOLD)
+	_waiting_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	_waiting_label.add_theme_constant_override("outline_size", 6)
+	_waiting_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_waiting.add_child(_waiting_label)
+	_waiting_copy = Button.new()
+	_waiting_copy.text = "复制房主地址"
+	_waiting_copy.focus_mode = Control.FOCUS_NONE
+	_waiting_copy.custom_minimum_size = Vector2(260.0, 46.0)
+	_waiting_copy.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_waiting_copy.pressed.connect(func() -> void:
+		var address := _invite_text()
+		if not address.is_empty():
+			AudioManager.play("ui_click")
+			DisplayServer.clipboard_set(address))
+	UIStyle.style_action_button(_waiting_copy, UIStyle.GOLD, 17, 46.0)
+	_waiting.add_child(_waiting_copy)
 
 	# 对局中的退出按钮（右上角，结算/返回房间后隐藏）
 	_exit_match_button = Button.new()
@@ -225,6 +299,45 @@ func _mode() -> int:
 	return Session.mode
 
 
+func _make_lan_group(header: String) -> PanelContainer:
+	var panel := PanelContainer.new()
+	panel.visible = false
+	panel.add_theme_stylebox_override("panel", UIStyle.panel_style(
+		UIStyle.PANEL_BG, Color(0.31, 0.82, 0.77, 0.35), 14, 2, 14.0
+	))
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	panel.add_child(box)
+	var label := Label.new()
+	label.text = header
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", 17)
+	label.add_theme_color_override("font_color", Color(0.4, 0.9, 0.85))
+	box.add_child(label)
+	panel.set_meta("box", box)
+	return panel
+
+
+func _top_back() -> void:
+	# 返回主菜单固定在屏幕左上角
+	_move_node(_back_button, self)
+	_back_button.anchor_left = 0.0
+	_back_button.anchor_right = 0.0
+	_back_button.anchor_top = 0.0
+	_back_button.anchor_bottom = 0.0
+	_back_button.offset_left = 16.0
+	_back_button.offset_top = 10.0
+	_back_button.offset_right = 156.0
+	_back_button.offset_bottom = 50.0
+	_back_button.visible = true
+
+
+func _move_node(node: Control, parent: Control) -> void:
+	if node.get_parent() != null:
+		node.get_parent().remove_child(node)
+	parent.add_child(node)
+
+
 func _apply_mode() -> void:
 	## 入口面板按所选联机方式裁剪：同屏没有入口（自动建房）。
 	var mode := _mode()
@@ -233,33 +346,48 @@ func _apply_mode() -> void:
 		title.text = "局域网对战"
 		_capacity.visible = false
 		_campus_address.visible = false
-		# 建房与加入同屏：创建房间 / 房主地址 + 房间码加入 / 本机地址分享
-		_create_button.visible = true
-		_create_button.text = "创建房间"
-		_address.visible = true
 		_join_code.visible = false
-		_join_button.visible = true
+		_create_button.text = "创建房间"
+		# 建房区：创建房间 / 本机地址 / 复制地址
+		_move_node(_create_button, _lan_create_box)
+		_move_node(_invite_address, _lan_create_box)
+		_move_node(_copy_address, _lan_create_box)
+		_fill_invite_addresses(Gateway.PORT)
+		_create_button.visible = true
 		_invite_address.visible = true
 		_copy_address.visible = true
-		_fill_invite_addresses(Gateway.PORT)
-		_invite_address.get_parent().remove_child(_invite_address)
-		_copy_address.get_parent().remove_child(_copy_address)
-		# 分组排序：建房区（创建/本机地址/复制）→ 加入区（房主地址/加入）→ 返回
-		_entrance.add_child(_invite_address)
-		_entrance.add_child(_copy_address)
-		for node: Control in [_invite_address, _copy_address, _address, _join_button, _back_button]:
-			_entrance.move_child(node, _entrance.get_child_count())
+		# 加入区：房主地址 / 加入房间
+		_move_node(_address, _lan_join_box)
+		_move_node(_join_button, _lan_join_box)
+		_address.visible = true
+		_join_button.visible = true
+		_addr_group.visible = false
+		_lan_create_group.visible = true
+		_lan_join_group.visible = true
+		_top_back()
 	else:
 		title.text = "校园服务器对战"
-		_capacity.visible = true
+		_lan_create_group.visible = true
+		_lan_join_group.visible = true
+		_addr_group.visible = true
+		# 服务端地址区：两种操作共用
+		_move_node(_campus_address, _addr_box)
 		_campus_address.visible = true
+		# 创建区：人数选择 / 创建房间
+		_move_node(_capacity, _lan_create_box)
+		_move_node(_create_button, _lan_create_box)
+		_capacity.visible = true
 		_create_button.visible = true
 		_create_button.text = "创建房间"
-		_address.visible = false
+		# 加入区：房间码 / 加入房间
+		_move_node(_join_code, _lan_join_box)
+		_move_node(_join_button, _lan_join_box)
 		_join_code.visible = true
 		_join_button.visible = true
+		_address.visible = false
 		_invite_address.visible = false
 		_copy_address.visible = false
+		_top_back()
 
 
 func _fill_invite_addresses(port: int) -> void:
@@ -381,7 +509,8 @@ func _event(event: String, data: Dictionary) -> void:
 		"welcome":
 			_network_ready = true
 			_catalog = {"characters": data.get("characters", []), "skills": data.get("skills", [])}
-			_select.setup({"characters": _catalog["characters"], "skills": _catalog["skills"]})
+			_select.setup({"partner_mode": _mode() == Session.Mode.SAME_SCREEN,
+				"characters": _catalog["characters"], "skills": _catalog["skills"]})
 			_status.text = ""
 			if not _pending.is_empty():
 				Gateway.request.rpc_id(Gateway.AUTHORITY, _pending.operation, _pending.data)
@@ -451,8 +580,33 @@ func _on_exit_match() -> void:
 
 
 func _on_select_confirm() -> void:
-	_arena_result = ""
+	if not _arena_result.is_empty():
+		_start_rematch()
+		return
 	_request("ready")
+
+
+func _on_result_restart() -> void:
+	AudioManager.play("ui_confirm")
+	# 角色不变：房主/同屏直接 ready；联机时房客需再准备，全员就绪后开局
+	_request("ready")
+
+
+func _on_result_repick() -> void:
+	AudioManager.play("ui_confirm")
+	_start_rematch()
+
+
+## 再来一局：清空双方选择（服务器 authoritative），回到选专业重选
+func _start_rematch() -> void:
+	_arena_result = ""
+	_clear_arena()
+	var clear := {"character": &"", "skills": PackedStringArray(), "seat": 1}
+	_request("choose", clear)
+	if int(room.get("local_partner", 0)) > 0:
+		clear["seat"] = 2
+		_request("choose", clear)
+	_select.rematch()
 
 
 func _on_select_back() -> void:
@@ -470,6 +624,13 @@ func _member_skills(seat: int) -> PackedStringArray:
 	return _to_packed(player.get("skills", PackedStringArray()))
 
 
+func _invite_text() -> String:
+	if _invite_address.item_count <= 0:
+		return ""
+	var index := _invite_address.selected if _invite_address.selected >= 0 else 0
+	return _invite_address.get_item_text(index)
+
+
 func _to_packed(value: Variant) -> PackedStringArray:
 	var keys := PackedStringArray()
 	if value is PackedStringArray:
@@ -483,31 +644,88 @@ func _to_packed(value: Variant) -> PackedStringArray:
 func _show_room() -> void:
 	var inside := not room.is_empty()
 	var full: bool = inside and room.members.size() >= int(room.get("capacity", 2))
+	var result_active := inside and not _arena_result.is_empty()
+	var partner := int(room.get("local_partner", 0))
+	var is_host: bool = partner > 0 or int(room.get("owner", 0)) == int(room.get("you", -1))
+	# 房主发起重选（清空了自己的专业）时，其他成员回到选专业页重选
+	var others_cleared := false
+	var others_ready := false
+	if inside:
+		for id: int in room.members:
+			if id == room.you:
+				continue
+			others_cleared = others_cleared or String(room.members[id].get("character", &"")) == ""
+			others_ready = others_ready or bool(room.members[id].get("ready", false))
 	_panel.visible = not inside
-	_select.visible = inside and not arena and full
-	_skill_overlay.visible = false
-	_waiting.visible = inside and not arena and not full
+	_waiting.visible = inside and not arena and not full and not result_active
 	if _waiting.visible:
-		_waiting.text = "等待玩家加入（%d/%d）…　Esc 退出房间" % [room.members.size(), int(room.get("capacity", 2))]
+		if _mode() == Session.Mode.CAMPUS:
+			_waiting_label.text = "房间码 %s　·　等待玩家加入（%d/%d）…　Esc 退出房间" % [room.code, room.members.size(), int(room.get("capacity", 2))]
+		else:
+			_waiting_label.text = "等待玩家加入（%d/%d）…　Esc 退出房间" % [room.members.size(), int(room.get("capacity", 2))]
+			_waiting_copy.visible = _invite_text() != ""
+			_waiting_copy.text = "复制房主地址（%s）" % _invite_text()
+
+	# 房客：房主请求重新开始 → 显示准备按钮；房主重选专业 → 自己也清空并回到选专业页
+	if result_active and not is_host and not arena:
+		if others_ready:
+			others_cleared = false
+		elif others_cleared and not _repick_synced:
+			_repick_synced = true
+			_arena_result = ""
+			_clear_arena()
+			_request("choose", {"character": &"", "skills": PackedStringArray(), "seat": 1})
+			_select.rematch()
+			result_active = false
+
+	# 结算后客户端 arena 保留（最终姿态渲染），面板浮在其上
+	var show_result := result_active
+	_result_panel.visible = show_result
+	_select.visible = inside and not arena and full and not show_result
+	_skill_overlay.visible = false
+	if show_result:
+		_exit_match_button.hide()
+		_result_title.text = _arena_result
+		_result_restart.visible = is_host
+		_result_repick.visible = is_host
+		_result_ready.visible = not is_host and others_ready
+		_result_exit.visible = true
+		if is_host:
+			_result_status.text = "等待对方准备…" if bool(room.members.get(room.you, {}).get("ready", false)) else "选择再战方式"
+			_result_restart.disabled = bool(room.members.get(room.you, {}).get("ready", false))
+		elif others_ready:
+			_result_status.text = "房主已请求重新开始（角色不变）"
+		else:
+			_result_status.text = "等待房主操作…"
 	if not inside:
 		return
-	if full:
+	if full and not show_result and not arena:
 		_select.announce()
-	var partner := int(room.get("local_partner", 0))
 	_select.sync_members(room.members, room.you, partner)
-	_select.set_result(_arena_result)
+	_select.set_result("" if show_result else _arena_result)
 
 
 func _show_result(winner: int) -> void:
-	if winner == 0:
-		_arena_result = "平局"
-		return
-	if room.get("local_partner", 0):
-		_arena_result = "P1 获胜" if winner == room.you else "P2 获胜"
-		AudioManager.play("win")
-		return
-	_arena_result = "你获胜了" if winner == room.you else "比赛结束，你输了"
-	AudioManager.play("win" if winner == room.you else "lose")
+	_winner_id = winner
+	_repick_synced = false
+	_arena_result = _winner_text()
+	AudioManager.play("win" if winner == room.you else "lose" if winner != 0 else "win")
+
+
+func _winner_text() -> String:
+	if _winner_id == 0:
+		return "平局"
+	for id: int in room.members:
+		if id == _winner_id:
+			return "%s 获胜！" % _member_label(StringName(room.members[id].get("character", &"")))
+	return "比赛结束"
+
+
+func _member_label(character: StringName) -> String:
+	for entry: Dictionary in _catalog.get("characters", []):
+		if StringName(entry["id"]) == character:
+			return String(entry["label"])
+	return String(character)
 
 
 func _load_match(data: Dictionary) -> void:
@@ -524,12 +742,14 @@ func _load_match(data: Dictionary) -> void:
 	_select.hide()
 	_skill_overlay.hide()
 	_waiting.hide()
+	_result_panel.hide()
 	_exit_match_button.show()
 	_request("loaded", {"match_id": data.match_id})
 
 
 func _clear_arena() -> void:
 	_exit_match_button.hide()
+	_result_panel.hide()
 	if arena:
 		arena.playing = false
 		remove_child(arena)

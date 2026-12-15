@@ -36,6 +36,8 @@ func set_facing(dir: int) -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
+	# 绿灯虚化生效期间火柴人半透明（与交通专业本体表现一致）
+	modulate.a = 0.35 if fighter != null and fighter.is_phantom() else 1.0
 	queue_redraw()
 
 

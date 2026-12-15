@@ -62,6 +62,7 @@ var _picks := {1: &"", 2: &""}    # seat -> 专业（网络模式 seat1=自己 s
 var _picks_skills := {1: PackedStringArray(), 2: PackedStringArray()}
 var _ready_state := {1: false, 2: false}
 var _turn := 1                    # 同屏模式当前轮到谁
+var _p1_confirmed := false        # 同屏模式：P1 已点击确认，轮到 P2
 var _roster_text := ""            # 三人混战的全员状态行
 var _result_text := ""            # 结算文案（准备再战时显示）
 
@@ -108,11 +109,9 @@ func sync_members(members: Dictionary, you_id: int, partner_id: int) -> void:
 		_picks_skills[1] = _to_skills(me.get("skills", PackedStringArray()))
 		_picks[2] = StringName(partner.get("character", &""))
 		_picks_skills[2] = _to_skills(partner.get("skills", PackedStringArray()))
-		# 轮流选：从服务器状态推导轮到谁
+		# 轮流选：从服务器状态推导进度（P1 未选 = P1 阶段，其余 = P2 阶段）
 		if _picks[1] == &"":
-			_turn = 1
-		elif _picks[2] == &"":
-			_turn = 2
+			_p1_confirmed = false
 	else:
 		var mine: Dictionary = members.get(you_id, {})
 		_picks[1] = StringName(mine.get("character", &""))
@@ -154,7 +153,7 @@ func _label_for(id: StringName) -> String:
 
 
 func _my_seat() -> int:
-	return _turn if _partner_mode else 1
+	return (2 if _p1_confirmed else 1) if _partner_mode else 1
 
 
 func _needs_skills(seat: int) -> bool:
@@ -166,11 +165,10 @@ func _skills_ok(seat: int) -> bool:
 
 
 func _can_start() -> bool:
-	if _picks[1] == &"":
-		return false
 	if not _partner_mode:
-		return _skills_ok(1)
-	return _picks[2] != &"" and _skills_ok(1) and _skills_ok(2)
+		return _picks[1] != &"" and _skills_ok(1)
+	var seat := _my_seat()
+	return _picks[seat] != &"" and _skills_ok(seat)
 
 
 # ---------------------------------------------------------------- 构建
@@ -384,8 +382,6 @@ func _on_beam_clicked(id: StringName) -> void:
 		skills_requested.emit(seat)
 		return
 	pick_changed.emit(seat, id)
-	if _partner_mode:
-		_turn = 2 if seat == 1 else 1
 	_refresh()
 
 
@@ -394,7 +390,7 @@ func _on_reset_pressed() -> void:
 	if _partner_mode:
 		_picks = {1: &"", 2: &""}
 		_picks_skills = {1: PackedStringArray(), 2: PackedStringArray()}
-		_turn = 1
+		_p1_confirmed = false
 	else:
 		_picks_skills[1] = PackedStringArray()
 	_refresh()
@@ -404,6 +400,11 @@ func _on_confirm_pressed() -> void:
 	if not _can_start():
 		return
 	AudioManager.play("ui_confirm")
+	if _partner_mode and not _p1_confirmed:
+		# P1 确认：锁定 P1，换 P2 选择
+		_p1_confirmed = true
+		_refresh()
+		return
 	confirm_pressed.emit()
 
 
@@ -421,24 +422,23 @@ func _refresh() -> void:
 		_status_label.text = "%s　　%s" % [_result_text, _status_suffix()]
 		_status_label.add_theme_color_override("font_color", Color(1.0, 0.9, 0.62))
 	elif _partner_mode:
-		if _picks[1] != &"" and _picks[2] != &"":
-			if not _skills_ok(1) or not _skills_ok(2):
-				_status_label.text = "交叉工程还没选技能，点下方方形区域去选技能"
-				_status_label.add_theme_color_override("font_color", Color(1.0, 0.6, 0.4))
-			else:
-				_status_label.text = "P1：%s　VS　P2：%s　　双方就绪！" % [
-					_label_for(_picks[1]), _label_for(_picks[2])]
-				_status_label.add_theme_color_override("font_color", Color(1.0, 0.9, 0.62))
-		else:
-			_status_label.text = "轮到 P%d 选择专业" % _turn
+		var seat := _my_seat()
+		if _picks[seat] == &"":
+			_status_label.text = "轮到 P%d 选择专业（点击光束或下方交叉工程）" % seat
 			_status_label.add_theme_color_override("font_color", UIStyle.GOLD)
+		elif not _skills_ok(seat):
+			_status_label.text = "交叉工程还没选技能，点下方方形区域去选技能"
+			_status_label.add_theme_color_override("font_color", Color(1.0, 0.6, 0.4))
+		else:
+			_status_label.text = "P%d：%s　　请点击下方「确认」" % [seat, _label_for(_picks[seat])]
+			_status_label.add_theme_color_override("font_color", Color(1.0, 0.9, 0.62))
 	else:
 		_status_label.text = _roster_text if not _roster_text.is_empty() else "等待成员…"
 		_status_label.add_theme_color_override("font_color", UIStyle.GOLD)
 
 	_confirm_button.visible = true
 	_confirm_button.text = _confirm_text()
-	_confirm_button.disabled = not _can_start()
+	_confirm_button.disabled = not _can_start() if _result_text.is_empty() else false
 
 
 func _status_suffix() -> String:
@@ -449,9 +449,21 @@ func _status_suffix() -> String:
 	return ""
 
 
+## 结算后按钮变「再来一局」：点击后双方清空选择重新选专业
+func rematch() -> void:
+	_result_text = ""
+	_picks = {1: &"", 2: &""}
+	_picks_skills = {1: PackedStringArray(), 2: PackedStringArray()}
+	_ready_state = {1: false, 2: false}
+	_p1_confirmed = false
+	_refresh()
+
+
 func _confirm_text() -> String:
+	if not _result_text.is_empty():
+		return "再来一局"
 	if _partner_mode:
-		return "开始对战 ▶"
+		return "P2 确认，开始对战 ▶" if _p1_confirmed else "P1 确认 ✓"
 	if _ready_state[1]:
 		return "取消准备"
 	return "准备"
