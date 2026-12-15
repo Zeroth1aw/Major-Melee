@@ -124,9 +124,9 @@ func _draw() -> void:
 		_draw_pillar(i)
 	# 书院院徽水印（右侧，压在光柱上）
 	if _emblem_tex != null:
-		var ew := 300.0
+		var ew := 244.0
 		var eh := ew * float(_emblem_tex.get_height()) / float(_emblem_tex.get_width())
-		draw_texture_rect(_emblem_tex, Rect2(932.0, 92.0, ew, eh), false,
+		draw_texture_rect(_emblem_tex, Rect2(966.0, 72.0, ew, eh), false,
 			Color(1, 1, 1, 0.9))
 	# 月亮与光晕（移到左上保持构图平衡）
 	_draw_moon(Vector2(212, 122))
