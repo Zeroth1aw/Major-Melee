@@ -214,7 +214,8 @@ func _create(peer: int, capacity: int, previous: Room) -> void:
 	if previous:
 		_leave(peer, previous, false)
 	if _same_screen:
-		room.local_partner = _new_player(CharacterDB.get_ids()[1])
+		# 同屏 P2 初始未选角色（由玩家轮流选择，守卫保证未选不能开局）
+		room.local_partner = _new_player(&"")
 	_add_member(peer, room)
 	print("[NET] Created room=%d owner=%d" % [room.id, peer])
 
@@ -260,9 +261,16 @@ func _choose(peer: int, room: Room, data: Dictionary) -> void:
 	if (not id is StringName and not id is String) or not keys is PackedStringArray or keys.size() > 3:
 		_error(peer, "invalid_pick")
 		return
+	# 空角色 = 清空该号位的选择（「再来一局」重选专业用）
+	if String(id).is_empty():
+		player.character = &""
+		player.skills = PackedStringArray()
+		_reset_ready(room)
+		_publish(room)
+		return
 	var skill_keys: Array[StringName] = []
 	skill_keys.assign(keys)
-	if not SkillCatalog.valid_pick(StringName(id), skill_keys) or String(id).is_empty():
+	if not SkillCatalog.valid_pick(StringName(id), skill_keys):
 		_error(peer, "invalid_pick")
 		return
 	player.character = StringName(id)
@@ -280,11 +288,17 @@ func _reset_ready(room: Room) -> void:
 
 func _ready_player(peer: int, room: Room) -> void:
 	var member := room.members[peer]
+	if String(member.character).is_empty():
+		_error(peer, "invalid_pick")
+		return
 	if member.character == SkillCatalog.INTERDISCIPLINARY_ID and member.skills.size() != 3:
 		_error(peer, "invalid_pick")
 		return
 	if not room.local_partner.is_empty():
 		var partner := room.local_partner
+		if String(partner.character).is_empty():
+			_error(peer, "invalid_pick")
+			return
 		if partner.character == SkillCatalog.INTERDISCIPLINARY_ID and partner.skills.size() != 3:
 			_error(peer, "invalid_pick")
 			return
