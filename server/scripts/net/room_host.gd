@@ -297,7 +297,7 @@ func _choose(peer: int, room: Room, data: Dictionary) -> void:
 	if String(id).is_empty():
 		player.character = &""
 		player.skills = PackedStringArray()
-		_reset_ready(room)
+		player.ready = false  # 只重置改选择者自己的准备，不影响对方
 		_publish(room)
 		return
 	var skill_keys: Array[StringName] = []
@@ -307,7 +307,7 @@ func _choose(peer: int, room: Room, data: Dictionary) -> void:
 		return
 	player.character = StringName(id)
 	player.skills = keys
-	_reset_ready(room)
+	player.ready = false  # 只重置改选择者自己的准备，不影响对方
 	_publish(room)
 
 
