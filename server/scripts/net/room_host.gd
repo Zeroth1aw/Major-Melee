@@ -83,7 +83,39 @@ func _ready() -> void:
 		watchdog.timeout.connect(_check_local_lease)
 		add_child(watchdog)
 		watchdog.start()
+	# 测试钩子：仅当传入 --test-forfeit-file 时激活，写 "kill <player_id>" 到文件即击杀该角色。
+	var forfeit_file := _option(args, "--test-forfeit-file")
+	if not forfeit_file.is_empty():
+		var watcher := Timer.new()
+		watcher.wait_time = 0.2
+		watcher.timeout.connect(func() -> void:
+			var text := FileAccess.get_file_as_string(forfeit_file).strip_edges()
+			var dbg := FileAccess.open(forfeit_file + ".dbg", FileAccess.WRITE)
+			if dbg:
+				for room: Room in _rooms.values():
+					dbg.store_line(str("tick=", Time.get_ticks_msec(), " room=", room.id, " phase=", room.phase, " loaded=", room.loaded, " members=", room.members.size()))
+				dbg.close()
+			if not text.begins_with("kill"):
+				return
+			for room: Room in _rooms.values():
+				if room.phase != Phase.PLAYING or room.arena == null:
+					continue
+				var wanted := int(text.get_slice(" ", 1)) if text.get_slice(" ", 1).is_valid_int() else -1
+				var pids: Array[int] = []
+				for member_peer: int in room.members:
+					pids.append(int(room.members[member_peer].get("player_id", 0)))
+				if not room.local_partner.is_empty():
+					pids.append(int(room.local_partner.get("player_id", 0)))
+				for pid: int in pids:
+					if wanted <= 0 or pid == wanted:
+						DirAccess.remove_absolute(forfeit_file)
+						room.arena.forfeit(pid)
+						return)
+		add_child(watcher)
+		watcher.start()
 	print("[NET] Listening port=%d protocol=%d" % [port, Gateway.VERSION])
+
+
 
 
 func _option(args: PackedStringArray, key: String) -> String:
