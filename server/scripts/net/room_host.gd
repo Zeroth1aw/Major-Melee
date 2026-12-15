@@ -428,6 +428,8 @@ func _leave(peer: int, room: Room, disconnected: bool) -> void:
 	elif room.phase == Phase.LOADING:
 		_cancel_match(room)
 	elif room.phase == Phase.PLAYING:
+		# 通知剩余玩家对方已退出，客户端据此返回主界面
+		_broadcast(room, "opponent_left", {"room_id": room.id, "player_id": player_id})
 		room.arena.forfeit(player_id)
 		_publish(room)
 	else:
