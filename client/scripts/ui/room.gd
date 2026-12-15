@@ -57,6 +57,10 @@ var _result_ready: Button          # 房客接受再战（房主请求重新开�
 var _result_exit: Button           # 退出
 var _winner_id := 0
 var _repick_synced := false        # 房客检测到房主重选后只清空自己一次
+var _dropout_overlay: Control      # 对方退出/断线提示层
+var _dropout_label: Label
+var _dropout_at_ms := 0            # 触发返回主界面的时刻（0 = 未触发）
+var _last_frame_ms := 0            # 最近一次收到服务器帧（对局心跳）
 var _exit_match_button: Button    # 对局中的退出按钮
 var _back_button: Button         # 返回主菜单
 var _lan_create_group: PanelContainer  # 创建房间区（局域网/服务器共用）
@@ -78,6 +82,9 @@ func _ready() -> void:
 	multiplayer.connection_failed.connect(_connection_failed)
 	multiplayer.server_disconnected.connect(_connection_failed)
 	add_child(_local_server)
+	# 对局帧流心跳：服务器持续下发帧，停流即视为对方掉线
+	Gateway.framed.connect(func(_match_id: int, _tick: int, _f: Array, _e: Array, _ids: PackedInt64Array) -> void:
+		_last_frame_ms = Time.get_ticks_msec())
 	_build()
 	_apply_mode()
 	_show_room()
@@ -88,6 +95,17 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
+	if _dropout_at_ms > 0:
+		if Time.get_ticks_msec() - _dropout_at_ms > 2500:
+			_dropout_at_ms = -1
+			_disconnect()
+			get_tree().change_scene_to_file("res://scenes/title.tscn")
+		return
+	if arena != null and arena.playing:
+		# 对局中服务器帧流停止 3 秒 = 对方掉线
+		if _last_frame_ms > 0 and Time.get_ticks_msec() - _last_frame_ms > 3000:
+			_start_dropout("与对方失去连接")
+			return
 	if _room_request_deadline == 0 or Time.get_ticks_msec() < _room_request_deadline:
 		return
 	var message := "房间请求超时" if _network_ready else "连接服务端超时（请检查房主防火墙是否放行 UDP 7777）"
@@ -165,6 +183,27 @@ func _build() -> void:
 	_button(_selection, "退出房间", _leave_room)
 	# 进房后的选人已由光束浮层接管，这套旧选择面板不再显示
 	_selection.visible = false
+
+	# 对方退出/断线提示层（全屏居中，短暂展示后回主界面）
+	_dropout_overlay = Control.new()
+	_dropout_overlay.visible = false
+	add_child(_dropout_overlay)
+	UIStyle.full_rect(_dropout_overlay)
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.75)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dropout_overlay.add_child(dim)
+	UIStyle.full_rect(dim)
+	_dropout_label = Label.new()
+	_dropout_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_dropout_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_dropout_label.add_theme_font_size_override("font_size", 30)
+	_dropout_label.add_theme_color_override("font_color", UIStyle.GOLD)
+	_dropout_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	_dropout_label.add_theme_constant_override("outline_size", 6)
+	_dropout_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dropout_overlay.add_child(_dropout_label)
+	UIStyle.full_rect(_dropout_label)
 
 	# 光束选专业 + 交叉工程选技能浮层（房间内替代旧下拉框选人）
 	_select = CharacterSelectScript.new()
@@ -526,12 +565,18 @@ func _event(event: String, data: Dictionary) -> void:
 			_changing_room = false
 			room = data
 			_show_room()
+		"opponent_left":
+			if arena != null and int(data.get("room_id", -1)) == int(room.get("room_id", -2)):
+				_start_dropout("对方已退出对局")
 		"left", "closed":
 			if room.get("room_id") == data.room_id:
 				if _leaving and _local_server.port > 0:
 					_disconnect()
 				_leaving = false
-				_exit_room("房间已关闭" if event == "closed" else "")
+				if event == "closed" and arena != null and arena.playing:
+					_start_dropout("对方已退出对局，房间已关闭")
+				else:
+					_exit_room("房间已关闭" if event == "closed" else "")
 		"load":
 			if room.get("room_id") == data.room_id:
 				_load_match(data)
@@ -756,6 +801,18 @@ func _clear_arena() -> void:
 		arena.queue_free()
 		arena = null
 	_arena_result = ""
+
+
+## 对方退出/断线：全屏提示后自动返回主界面
+func _start_dropout(text: String) -> void:
+	if _dropout_at_ms != 0:
+		return
+	_dropout_at_ms = Time.get_ticks_msec()
+	_dropout_label.text = text + "，即将返回主界面…"
+	_exit_match_button.hide()
+	_result_panel.hide()
+	_dropout_overlay.show()
+	AudioManager.play("lose")
 
 
 func _exit_room(message: String) -> void:
