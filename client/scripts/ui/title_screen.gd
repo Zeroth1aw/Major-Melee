@@ -125,14 +125,14 @@ func _draw() -> void:
 		_draw_pillar(i)
 	# 书院题字与朱印（右侧，压在光柱上）
 	if _ink_tex != null:
-		var iw := 250.0
+		var iw := 196.0
 		var ih := iw * float(_ink_tex.get_height()) / float(_ink_tex.get_width())
-		draw_texture_rect(_ink_tex, Rect2(952.0, 84.0, iw, ih), false,
+		draw_texture_rect(_ink_tex, Rect2(986.0, 64.0, iw, ih), false,
 			Color(1, 1, 1, 0.9))
 	if _seal_tex != null:
-		var sw := 118.0
+		var sw := 92.0
 		var sh := sw * float(_seal_tex.get_height()) / float(_seal_tex.get_width())
-		draw_texture_rect(_seal_tex, Rect2(1128.0, 322.0, sw, sh), false,
+		draw_texture_rect(_seal_tex, Rect2(1146.0, 262.0, sw, sh), false,
 			Color(1, 1, 1, 0.92))
 	# 月亮与光晕（移到左上保持构图平衡）
 	_draw_moon(Vector2(212, 122))
