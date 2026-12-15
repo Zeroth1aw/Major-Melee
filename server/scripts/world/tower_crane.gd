@@ -13,6 +13,7 @@ const CHAIN_LENGTH := 30.0
 const HOOK_SPEED := 450.0
 const HOOK_MAX_REACH := 700.0
 const HOOK_RELAUNCH_CD := 1.0
+const HOOK_HIT_RADIUS := 55.0
 const GROUND_Y := 640.0
 const WALL_LEFT := 40.0
 const WALL_RIGHT := 1240.0
@@ -105,6 +106,14 @@ func try_launch_hook() -> void:
 	if _hook_state != HookState.SWING or _relaunch_cd > 0.0:
 		return
 	_hook_dir = _swing_dir()
+	# 优先朝敌人当前位置直线伸出；无敌人时沿摆动方向
+	if owner_fighter != null:
+		var target := owner_fighter.nearest_opponent()
+		if target != null and not target.is_dead:
+			var body: Vector2 = target.global_position + Vector2(0.0, -36.0)
+			var dir := body - _hook_tip_global()
+			if dir.length() > 1.0:
+				_hook_dir = dir.normalized()
 	_hook_len = CHAIN_LENGTH
 	_hook_state = HookState.EXTEND
 
@@ -151,13 +160,14 @@ func _hook_find_target(pos: Vector2) -> Fighter:
 		if target.is_dead or target.is_phantom() or target.is_crane_mounted():
 			continue
 		var body := target.global_position + Vector2(0.0, -36.0)
-		if pos.distance_to(body) <= 30.0:
+		if pos.distance_to(body) <= HOOK_HIT_RADIUS:
 			return target
 	return null
 
 
 func _grab(target: Fighter) -> void:
 	_grabbed = target
+	target.captured_by = self
 	_hook_state = HookState.RETRACT_CARRY
 	target.apply_stun(CARRY_STUN)
 	target.velocity = Vector2.ZERO
@@ -169,6 +179,7 @@ func _drop_grabbed() -> void:
 		_grabbed.velocity = Vector2.ZERO
 		_grabbed.queue_fall_damage(Fighter.CRANE_FALL_DAMAGE)
 		_grabbed.clear_stun()
+		_grabbed.captured_by = null
 	_grabbed = null
 	_hook_state = HookState.SWING
 	_hook_len = CHAIN_LENGTH
@@ -178,7 +189,13 @@ func _drop_grabbed() -> void:
 func _release_grabbed() -> void:
 	if _grabbed != null and is_instance_valid(_grabbed):
 		_grabbed.clear_stun()
+		_grabbed.captured_by = null
 	_grabbed = null
+
+
+## 被抓者用脱困技能挣脱：松爪、无摔落伤害
+func force_release() -> void:
+	_release_grabbed()
 	_hook_state = HookState.SWING
 	_hook_len = CHAIN_LENGTH
 
