@@ -246,7 +246,7 @@ func _build() -> void:
 	result_box.add_child(_result_status)
 	_result_restart = _button(result_box, "直接重新开始", _on_result_restart)
 	_result_repick = _button(result_box, "重新选角色再战", _on_result_repick)
-	_result_ready = _button(result_box, "准备", _on_select_confirm)
+	_result_ready = _button(result_box, "立即重开", _on_result_accept)
 	_result_exit = _button(result_box, "退出", _on_select_back)
 
 	# 未满员等待提示（全员到齐才显示选专业浮层并播入场动画）
@@ -631,6 +631,12 @@ func _on_select_confirm() -> void:
 	_request("ready")
 
 
+## 房客接受房主的「直接重新开始」：只发 ready，不清空角色
+func _on_result_accept() -> void:
+	AudioManager.play("ui_confirm")
+	_request("ready")
+
+
 func _on_result_restart() -> void:
 	AudioManager.play("ui_confirm")
 	# 角色不变：房主/同屏直接 ready；联机时房客需再准备，全员就绪后开局
@@ -733,13 +739,16 @@ func _show_room() -> void:
 		_result_title.text = _arena_result
 		_result_restart.visible = is_host
 		_result_repick.visible = is_host
-		_result_ready.visible = not is_host and others_ready
+		var me: Dictionary = room.members.get(room.you, {})
+		_result_ready.visible = not is_host and others_ready and not bool(me.get("ready", false))
 		_result_exit.visible = true
 		if is_host:
-			_result_status.text = "等待对方准备…" if bool(room.members.get(room.you, {}).get("ready", false)) else "选择再战方式"
-			_result_restart.disabled = bool(room.members.get(room.you, {}).get("ready", false))
+			_result_status.text = "等待对方准备…" if bool(me.get("ready", false)) else "选择再战方式"
+			_result_restart.disabled = bool(me.get("ready", false))
+		elif bool(me.get("ready", false)):
+			_result_status.text = "已确认，即将开始…"
 		elif others_ready:
-			_result_status.text = "房主已请求重新开始（角色不变）"
+			_result_status.text = "房主请求立即重开：是否立即重新开始？"
 		else:
 			_result_status.text = "等待房主操作…"
 	if not inside:
