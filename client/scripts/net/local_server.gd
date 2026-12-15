@@ -46,6 +46,14 @@ func start(same_screen: bool) -> Error:
 		"--", "--port", str(DEFAULT_PORT), "--ready-file", _ready_file, "--lease-file", _lease_file])
 	if same_screen:
 		args.append("--same-screen")
+	# 开发环境给本机服务端挂测试钩子（探针可写文件击杀角色触发结算）
+	if OS.has_feature("editor"):
+		var forfeit_path := ProjectSettings.globalize_path("user://test-forfeit.txt")
+		# 清理上次测试残留，防止开局误杀
+		if FileAccess.file_exists(forfeit_path):
+			DirAccess.remove_absolute(forfeit_path)
+		args.append("--test-forfeit-file")
+		args.append(forfeit_path)
 	_pid = OS.create_process(executable, args, false)
 	if _pid <= 0:
 		stop()
