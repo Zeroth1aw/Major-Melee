@@ -57,6 +57,7 @@ var _result_ready: Button          # 房客接受再战（房主请求重新开�
 var _result_exit: Button           # 退出
 var _winner_id := 0
 var _repick_synced := false        # 房客检测到房主重选后只清空自己一次
+var _skill_selecting := false      # 正在交叉工程选技能浮层中（广播不抢焦点）
 var _dropout_overlay: Control      # 对方退出/断线提示层
 var _dropout_label: Label
 var _dropout_at_ms := 0            # 触发返回主界面的时刻（0 = 未触发）
@@ -611,6 +612,7 @@ func _on_pick_changed(seat: int, character: StringName) -> void:
 
 
 func _on_skills_requested(seat: int) -> void:
+	_skill_selecting = true
 	_skill_pick_seat = seat
 	_skill_overlay.setup(seat, _member_skills(seat), _catalog["skills"])
 	_select.hide()
@@ -624,6 +626,7 @@ func _on_skills_confirmed(seat: int, skills: PackedStringArray) -> void:
 
 
 func _show_select_overlay() -> void:
+	_skill_selecting = false
 	_skill_overlay.hide()
 	_select.show()
 
@@ -741,8 +744,9 @@ func _show_room() -> void:
 	# 结算后客户端 arena 保留（最终姿态渲染），面板浮在其上
 	var show_result := result_active
 	_result_panel.visible = show_result
-	_select.visible = inside and not arena and full and not show_result
-	_skill_overlay.visible = false
+	_select.visible = inside and not arena and full and not show_result and not _skill_selecting
+	# 选技能浮层由玩家主动退出，广播刷新不抢焦点
+	_skill_overlay.visible = _skill_selecting and inside and not arena
 	if show_result:
 		_exit_match_button.hide()
 		_result_title.text = _arena_result
