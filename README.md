@@ -1,80 +1,55 @@
-# Major Melee
+# 专业大乱斗 · Major Melee
 
-Major Melee is a 2D fighting game built with Godot 4. Players choose engineering
-disciplines and fight using movement, jumps, attacks, blocks, and discipline-specific
-skills. The game supports same-screen play, LAN rooms, and a dedicated campus server.
+一款以工程专业为主题的 2D 格斗游戏。选择自己的专业，用普攻、格挡和专属技能赢下对局。交叉工程可以从其他专业各选一个 J、K、L 技能，同局的交叉工程玩家会分到不同颜色。
 
-## Run from source
+## 开始游戏
 
-Install Godot 4.7.2, open `client/project.godot`, and press **F5**.
-Select **开始** on the title screen, then choose a mode.
+- **从源码运行**。使用 Godot 4.7.2 导入 `client/project.godot`，按 **F5**。将 `client/` 和 `server/` 保持在同一目录下。
+- **Windows 可玩包**。下载并完整解压 v0.2.0 归档版，保留可执行文件旁的 `server/` 目录。归档版对应发布时的构建，界面及联机流程可能与当前源码不同。[下载说明](https://github.com/Zeroth1aw/Major-Melee/tree/main/release)
 
-| Mode | How to play |
+主菜单里的 **技能图鉴** 可以查看各专业技能、基础操作和对战规则。
+
+## 对战方式
+
+| 模式 | 操作 |
 | --- | --- |
-| **校园联机** | Connect to the configured campus server. One player creates a room and shares its six-digit code. The other players enter that code. |
-| **本地同屏** | Play with two sets of keys on one computer. Choose both characters and start the match. |
-| **局域网 · 创建房间** | Start a LAN room and share the host address, UDP port, and six-digit room code shown in the lobby. |
-| **局域网 · 加入房间** | Enter the host's LAN address and port, then enter the six-digit room code. |
+| **同屏联机** | 一台电脑、两套按键。进入后按顺序选择 P1 和 P2 的专业，再开始对战。 |
+| **局域网联机** | 一人创建房间并分享页面显示的房主地址和端口。另一人在「加入房间」输入该地址。 |
+| **服务器联机** | 所有人填入同一个校园服或自建专服地址。一人创建双人或三人房，其他玩家输入六位房间码。 |
 
-Same-screen and LAN hosting start the server in the background. From source, keep
-`client/` and `server/` next to each other. For the Windows release, extract
-the entire archive, including the `server/` folder next to `Major Melee.exe`.
-If a LAN guest cannot reach the host, check whether the machines can communicate
-on the local network and whether the host allows inbound UDP on the displayed port.
+服务器房间可连续对战。房主退出或重新建房时，原房间码失效。校园网地址可能变化，连接失败时可以在大厅直接填入管理员提供的最新地址。局域网和自建专服默认使用 **UDP 7777**。
 
-## Connect to a dedicated server
+## 默认键位
 
-Use the address supplied by the server operator. For a Windows build, open
-PowerShell in the extracted client directory:
+联网时，每台电脑都用 P1 键位。同屏时，第二位玩家使用 P2 键位。
 
-```powershell
-$serverAddress = '192.0.2.10' # Replace with the actual server address.
-& ".\Major Melee.exe" -- --host $serverAddress --port 7777
-```
+| 动作 | P1 | P2 |
+| --- | --- | --- |
+| 移动 | A / D | ← / → |
+| 跳跃 | W | ↑ |
+| 格挡 | S | ↓ |
+| 普攻 | U | / |
+| 技能一 / 二 / 三 | J / K / L | B / N / M |
+| 电子信息的电击枪 | E | . |
 
-For source builds, pass the same arguments after `--` when starting Godot
-with `--path client`. The default
-endpoint is `127.0.0.1:7777`. By default, a room keeps its code through
-successive matches until its owner leaves or creates another room.
+软件工程可用 **Tab** 切换代码剑状态。第三个技能需要充能。联机时，自己的血条下方显示技能状态，其他玩家可见血量。
 
-To run a dedicated server from source, execute these commands from the repository root:
+## 启动独立服务端
+
+在仓库根目录运行。首次使用时先导入服务端项目。
 
 ```bash
 godot --headless --path server --import
 godot --headless --path server -- --port 7777
 ```
 
-For the Linux export, keep `major-melee-server.x86_64` and its `.pck` together
-and run `./major-melee-server.x86_64 --headless -- --port 7777`.
+连接本机专服时，在「服务器联机」中填写 `127.0.0.1:7777`。部署到 Linux 时可用 Godot 的 **Linux Server** 导出预设，将导出的 `major-melee-server.x86_64` 和同名 `.pck` 放在一起，运行以下命令。
 
-## Controls
+```bash
+./major-melee-server.x86_64 --headless -- --port 7777
+```
 
-Remote players use the Player 1 bindings. Both columns are active in same-screen mode.
+## 项目结构
 
-| Action | Player 1 | Player 2 |
-| --- | --- | --- |
-| Move | A / D | Left / Right |
-| Jump | W | Up |
-| Attack | U | / |
-| Skills 1 / 2 / 3 | J / K / L | B / N / M |
-| Block | S | Down |
-| Electronic stun shot | E | . |
-
-The software discipline also uses **Tab** to toggle its code-blade state.
-
-## Project layout
-
-- `client/` contains the menus, controls, graphics, animations, audio, and game views.
-- `server/` contains room management, combat rules, physics, and match results.
-
-The server owns gameplay rules across all three play modes. The client sends inputs
-and renders the state received from the server.
-
-## Current status
-
-This is an early playable prototype. Character balance, visual polish, and some
-effects are still subject to change.
-
-## License
-
-Add the project license here before publishing the repository publicly.
+- [client/](./client) 负责菜单、输入、画面、动画和声音。
+- [server/](./server) 负责房间、物理、碰撞、伤害和结算。客户端发送操作，服务端计算并同步对局状态。

@@ -26,6 +26,8 @@ var data: Dictionary
 var player_index: int
 # Zero for a remote fighter, otherwise the keyboard slot on this machine.
 var local_slot := 0
+# One-based roster seat used for HUD ordering and labelling.
+var player_slot := 0
 var character_id: StringName
 var skills := SkillView.new()
 var movement := MovementView.new()

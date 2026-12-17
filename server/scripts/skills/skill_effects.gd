@@ -96,7 +96,10 @@ static func _emp_blast(caster: Fighter) -> void:
 		if caster.global_position.distance_to(other.global_position) > EMP_RADIUS:
 			continue
 		var dir := signf(other.global_position.x - caster.global_position.x)
-		other.take_damage(EMP_DAMAGE, caster, Vector2(dir * 140.0, -100.0))
+		# EMP blocks ultimate charge immediately when the jammer is equipped.
+		if caster.skills.key(2) == &"electronic_2":
+			caster.lock_l_charge(EMP_DISCONNECT)
+		other.take_damage(EMP_DAMAGE, caster, Vector2(dir * 140.0, -100.0), false)
 		other.apply_disconnect(EMP_DISCONNECT)
 
 
@@ -105,6 +108,8 @@ static func _place_jammer(caster: Fighter) -> void:
 	jammer.setup(caster)
 	caster.get_parent().add_child(jammer)
 	jammer.global_position = caster.global_position + Vector2(float(caster.facing) * 18.0, 0.0)
+	# Block ultimate charge while a jammer is active to prevent repeated casts.
+	caster.block_l_charge(JAMMER_DISCONNECT)
 
 	for node in caster.arena_members("fighters"):
 		if node == caster or not node is Fighter:
