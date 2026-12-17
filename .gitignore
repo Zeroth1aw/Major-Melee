@@ -9,3 +9,7 @@
 # Playable Godot project.
 !major_melee/
 !major_melee/**
+
+# Downloadable release builds.
+!release/
+!release/**
