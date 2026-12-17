@@ -5,7 +5,7 @@
 ## 开始游戏
 
 - **从源码运行**。使用 Godot 4.7.2 导入 `client/project.godot`，按 **F5**。将 `client/` 和 `server/` 保持在同一目录下。
-- **Windows 可玩包**。下载并完整解压 v0.2.0 归档版，保留可执行文件旁的 `server/` 目录。归档版对应发布时的构建，界面及联机流程可能与当前源码不同。[下载说明](https://github.com/Zeroth1aw/Major-Melee/tree/main/release)
+- **Windows 可玩包**。下载并完整解压 v0.2.0 归档版，保留可执行文件旁的 `server/` 目录。归档版对应发布时的构建，界面及联机流程可能与当前源码不同。[下载说明](https://github.com/Zeroth1aw/Major-Melee/tree/498b554ef212bd7e250c952647022fb1bff9296d/release)
 
 主菜单里的 **技能图鉴** 可以查看各专业技能、基础操作和对战规则。
 
