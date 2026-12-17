@@ -36,6 +36,8 @@ func set_facing(dir: int) -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
+	# Ghosted fighters are translucent, matching the Traffic character.
+	modulate.a = 0.35 if fighter != null and fighter.is_phantom() else 1.0
 	queue_redraw()
 
 

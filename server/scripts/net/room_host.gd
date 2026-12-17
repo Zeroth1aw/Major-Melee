@@ -138,6 +138,16 @@ func _request(peer: int, operation: String, data: Dictionary) -> void:
 			var code: Variant = data.get("code", "")
 			if code is String and code.length() == 6:
 				_join(peer, code, room)
+			elif code is String and code.is_empty() and not _lease_file.is_empty() and not _same_screen:
+				# A LAN companion can join its only available room by host address.
+				var joinable: Array[Room] = []
+				for candidate: Room in _rooms.values():
+					if candidate.phase in [Phase.LOBBY, Phase.RESULTS] and candidate.members.size() < candidate.capacity:
+						joinable.append(candidate)
+				if joinable.size() == 1:
+					_join(peer, joinable[0].code, room)
+				else:
+					_error(peer, "invalid_code")
 			else:
 				_error(peer, "invalid_code")
 		"leave":
@@ -203,7 +213,8 @@ func _create(peer: int, capacity: int, previous: Room) -> void:
 	if previous:
 		_leave(peer, previous, false)
 	if _same_screen:
-		room.local_partner = _new_player(CharacterDB.get_ids()[1])
+		# P2 starts without a pick so both local players choose in turn.
+		room.local_partner = _new_player(&"")
 	_add_member(peer, room)
 	print("[NET] Created room=%d owner=%d" % [room.id, peer])
 
@@ -249,14 +260,21 @@ func _choose(peer: int, room: Room, data: Dictionary) -> void:
 	if (not id is StringName and not id is String) or not keys is PackedStringArray or keys.size() > 3:
 		_error(peer, "invalid_pick")
 		return
+	# An empty character resets the seat for a rematch with new picks.
+	if String(id).is_empty():
+		player.character = &""
+		player.skills = PackedStringArray()
+		player.ready = false  # Clear readiness only for the player who changed their pick.
+		_publish(room)
+		return
 	var skill_keys: Array[StringName] = []
 	skill_keys.assign(keys)
-	if not SkillCatalog.valid_pick(StringName(id), skill_keys) or String(id).is_empty():
+	if not SkillCatalog.valid_pick(StringName(id), skill_keys):
 		_error(peer, "invalid_pick")
 		return
 	player.character = StringName(id)
 	player.skills = keys
-	_reset_ready(room)
+	player.ready = false  # Clear readiness only for the player who changed their pick.
 	_publish(room)
 
 
@@ -269,11 +287,17 @@ func _reset_ready(room: Room) -> void:
 
 func _ready_player(peer: int, room: Room) -> void:
 	var member := room.members[peer]
+	if String(member.character).is_empty():
+		_error(peer, "invalid_pick")
+		return
 	if member.character == SkillCatalog.INTERDISCIPLINARY_ID and member.skills.size() != 3:
 		_error(peer, "invalid_pick")
 		return
 	if not room.local_partner.is_empty():
 		var partner := room.local_partner
+		if String(partner.character).is_empty():
+			_error(peer, "invalid_pick")
+			return
 		if partner.character == SkillCatalog.INTERDISCIPLINARY_ID and partner.skills.size() != 3:
 			_error(peer, "invalid_pick")
 			return
@@ -417,6 +441,8 @@ func _leave(peer: int, room: Room, disconnected: bool) -> void:
 	elif room.phase == Phase.LOADING:
 		_cancel_match(room)
 	elif room.phase == Phase.PLAYING:
+		# Notify the remaining clients before forfeiting the departing player.
+		_broadcast(room, "opponent_left", {"room_id": room.id, "player_id": player_id})
 		room.arena.forfeit(player_id)
 		_publish(room)
 	else:

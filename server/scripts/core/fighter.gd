@@ -47,7 +47,7 @@ const TICKET_MAX := 2
 const TICKET_CD := 0.6
 const TICKET_RANGE := 320.0
 const RED_LIGHT_DURATION := 3.5
-const PHANTOM_DURATION := 3.0
+const PHANTOM_DURATION := 6.0
 
 
 @export var player_index := 1
@@ -108,6 +108,9 @@ var _dash_timer := 0.0
 var _dash_hit_done := false
 var _crane: TowerCrane = null
 var _crane_mounted := false
+var captured_by: TowerCrane = null   # The grabbed fighter can release this crane when escaping.
+var _jammer_charge_block := 0.0  # A deployed jammer freezes EMP cooldown and blocks ultimate charge.
+var _emp_charge_lock := 0.0      # Active EMP blocks ultimate charge.
 var _pending_fall_damage := 0.0
 
 var _phantom := false
@@ -129,6 +132,9 @@ func _tick_combat_timers(delta: float) -> void:
 		return
 	_attack_cd = maxf(_attack_cd - delta, 0.0)
 	for slot in skills.cooldowns.size():
+		# Pause EMP cooldown during a jammer only when EMP is equipped in the first slot.
+		if slot == 0 and _jammer_charge_block > 0.0 and skills.key(0) == &"electronic_0":
+			continue
 		if skills.cooldowns[slot] > 0.0:
 			skills.cooldowns[slot] = maxf(skills.cooldowns[slot] - delta, 0.0)
 			if skills.cooldowns[slot] <= 0.0:
@@ -154,6 +160,10 @@ func _tick_combat_timers(delta: float) -> void:
 			_exit_phantom()
 	if _red_light_time > 0.0:
 		_red_light_time = maxf(_red_light_time - delta, 0.0)
+	if _jammer_charge_block > 0.0:
+		_jammer_charge_block = maxf(_jammer_charge_block - delta, 0.0)
+	if _emp_charge_lock > 0.0:
+		_emp_charge_lock = maxf(_emp_charge_lock - delta, 0.0)
 
 
 func _physics_process(delta: float) -> void:
@@ -172,12 +182,30 @@ func _physics_process(delta: float) -> void:
 		return
 
 	if _disconnect_time > 0.0:
+		state_time += delta
+		# Keep advancing escape and worker casts during EMP or jammer control.
+		if _pending_skill >= 0:
+			var slot := _pending_skill
+			_pending_skill = -1
+			if skills.cooldowns[slot] <= 0.0:
+				_start_skill(slot)
+		if state == State.SKILL:
+			_update_action_timers(delta)
 		velocity.x = move_toward(velocity.x, 0.0, FighterMovement.GROUND_FRICTION * delta)
 		movement.gravity(self, delta)
 		move_and_slide()
 		return
 
 	if _stun_time > 0.0:
+		state_time += delta
+		# Keep advancing escape and worker casts while controlled.
+		if _pending_skill >= 0:
+			var slot := _pending_skill
+			_pending_skill = -1
+			if skills.cooldowns[slot] <= 0.0:
+				_start_skill(slot)
+		if state == State.SKILL:
+			_update_action_timers(delta)
 		velocity.x = move_toward(velocity.x, 0.0, FighterMovement.GROUND_FRICTION * delta)
 		movement.gravity(self, delta)
 		move_and_slide()
@@ -344,7 +372,15 @@ func request_skill(slot: int) -> void:
 		_l_hint_time = 1.2
 		effect_requested.emit("l_deny")
 		return
-	if not (_can_act() and skills.cooldowns[slot] <= 0.0):
+	if skills.cooldowns[slot] > 0.0:
+		return
+	# Only escape and worker skills are available during control, subject to normal costs.
+	if _is_controlled():
+		if not _is_escape_skill(skills.key(slot)):
+			return
+		if is_dead or _software_operating or state in [State.DEAD, State.HIT]:
+			return
+	elif not _can_act():
 		return
 	# Releasing phantom starts its own cooldown.
 	if _phantom:
@@ -364,6 +400,8 @@ func request_skill(slot: int) -> void:
 
 
 func _add_l_charge(amount: float) -> void:
+	if _jammer_charge_block > 0.0 or _emp_charge_lock > 0.0:
+		return
 	var before := _l_charge
 	_l_charge = minf(_l_charge + amount, L_CHARGE_MAX)
 	if before < L_CHARGE_MAX and _l_charge >= L_CHARGE_MAX:
@@ -372,6 +410,16 @@ func _add_l_charge(amount: float) -> void:
 
 func add_l_charge(amount: float) -> void:
 	_add_l_charge(amount)
+
+
+## A deployed jammer blocks hit charge and pauses EMP cooldown.
+func block_l_charge(duration: float) -> void:
+	_jammer_charge_block = maxf(_jammer_charge_block, duration)
+
+
+## Active EMP blocks ultimate charge from hits.
+func lock_l_charge(duration: float) -> void:
+	_emp_charge_lock = maxf(_emp_charge_lock, duration)
 
 
 func get_l_charge() -> float:
@@ -503,6 +551,28 @@ func queue_fall_damage(amount: float) -> void:
 
 func clear_stun() -> void:
 	_stun_time = 0.0
+
+
+## Control includes stun, crane grabs, and EMP or jammer disconnection.
+func _is_controlled() -> bool:
+	return _stun_time > 0.0 or captured_by != null or _disconnect_time > 0.0
+
+
+## Traffic Ghost and Software Ctrl+Z can be cast to escape control.
+## Workers can be sent out during control without ending it.
+## Skill identity governs these exceptions for borrowed skills too.
+func _is_escape_skill(key: StringName) -> bool:
+	return key in [&"traffic_1", &"software_1", &"management_2"]
+
+
+## Escape clears stun and red light, and releases the hook without fall damage.
+func break_free() -> void:
+	_stun_time = 0.0
+	_red_light_time = 0.0
+	_disconnect_time = 0.0
+	if captured_by != null and is_instance_valid(captured_by):
+		captured_by.force_release()
+	captured_by = null
 
 
 func uses_code_blade() -> bool:
@@ -671,6 +741,9 @@ func _finish_stun_shot() -> void:
 func _start_skill(slot: int) -> void:
 	if slot == 2:
 		_l_charge = 0.0
+	if _is_controlled() and skills.key(slot) != &"management_2":
+		# Clear control at the start of an escape cast.
+		break_free()
 	_pending_skill = -1
 	_attack_buffer = 0.0
 	_skill_cast_slot = slot
