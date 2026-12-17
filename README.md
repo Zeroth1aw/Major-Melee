@@ -1,43 +1,55 @@
-# Major Melee
+# 专业大乱斗 · Major Melee
 
-Major Melee is a local two-player 2D fighting game prototype built with Godot 4.
-Players choose engineering disciplines, then fight on the same screen using movement,
-jumps, attacks, blocks, and discipline-specific skills.
+一款以工程专业为主题的 2D 格斗游戏。选择自己的专业，用普攻、格挡和专属技能赢下对局。交叉工程可以从其他专业各选一个 J、K、L 技能，同局的交叉工程玩家会分到不同颜色。
 
-## Run the game
+## 开始游戏
 
-1. Install Godot 4.7 or a compatible Godot 4 release.
-2. Open `test-1/project.godot` in Godot.
-3. Press **F6** to run the current scene, or **F5** to run the title screen.
+- **从源码运行**。使用 Godot 4.7.2 导入 `client/project.godot`，按 **F5**。将 `client/` 和 `server/` 保持在同一目录下。
+- **Windows 可玩包**。下载并完整解压 v0.2.0 归档版，保留可执行文件旁的 `server/` 目录。归档版对应发布时的构建，界面及联机流程可能与当前源码不同。[下载说明](https://github.com/Zeroth1aw/Major-Melee/tree/main/release)
 
-The game project lives in `test-1/`.
+主菜单里的 **技能图鉴** 可以查看各专业技能、基础操作和对战规则。
 
-## Controls
+## 对战方式
 
-| Action | Player 1 | Player 2 |
+| 模式 | 操作 |
+| --- | --- |
+| **同屏联机** | 一台电脑、两套按键。进入后按顺序选择 P1 和 P2 的专业，再开始对战。 |
+| **局域网联机** | 一人创建房间并分享页面显示的房主地址和端口。另一人在「加入房间」输入该地址。 |
+| **服务器联机** | 所有人填入同一个校园服或自建专服地址。一人创建双人或三人房，其他玩家输入六位房间码。 |
+
+服务器房间可连续对战。房主退出或重新建房时，原房间码失效。校园网地址可能变化，连接失败时可以在大厅直接填入管理员提供的最新地址。局域网和自建专服默认使用 **UDP 7777**。
+
+## 默认键位
+
+联网时，每台电脑都用 P1 键位。同屏时，第二位玩家使用 P2 键位。
+
+| 动作 | P1 | P2 |
 | --- | --- | --- |
-| Move | A / D | Left / Right |
-| Jump | W | Up |
-| Attack | U | / |
-| Skills 1 / 2 / 3 | J / K / L | B / N / M |
-| Block | S | Down |
-| Electronic stun shot | E | . |
+| 移动 | A / D | ← / → |
+| 跳跃 | W | ↑ |
+| 格挡 | S | ↓ |
+| 普攻 | U | / |
+| 技能一 / 二 / 三 | J / K / L | B / N / M |
+| 电子信息的电击枪 | E | . |
 
-The software discipline also uses **Tab** to toggle its code-blade state.
+软件工程可用 **Tab** 切换代码剑状态。第三个技能需要充能。联机时，自己的血条下方显示技能状态，其他玩家可见血量。
 
-## Project layout
+## 启动独立服务端
 
-- `test-1/assets/` — character, weapon, and effect assets
-- `test-1/scenes/` — Godot scenes
-- `test-1/scripts/` — gameplay, character, effect, and UI scripts
-- `test-1/resources/` — reusable Godot resources
-- `test-1/project.godot` — project and input configuration
+在仓库根目录运行。首次使用时先导入服务端项目。
 
-## Current status
+```bash
+godot --headless --path server --import
+godot --headless --path server -- --port 7777
+```
 
-This is an early playable prototype. Character balance, visual polish, and some
-effects are still subject to change.
+连接本机专服时，在「服务器联机」中填写 `127.0.0.1:7777`。部署到 Linux 时可用 Godot 的 **Linux Server** 导出预设，将导出的 `major-melee-server.x86_64` 和同名 `.pck` 放在一起，运行以下命令。
 
-## License
+```bash
+./major-melee-server.x86_64 --headless -- --port 7777
+```
 
-Add the project license here before publishing the repository publicly.
+## 项目结构
+
+- [client/](./client) 负责菜单、输入、画面、动画和声音。
+- [server/](./server) 负责房间、物理、碰撞、伤害和结算。客户端发送操作，服务端计算并同步对局状态。
