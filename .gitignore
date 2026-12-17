@@ -35,7 +35,3 @@
 !/server/scripts/**/
 !/server/scripts/**/*.gd
 !/server/scripts/**/*.gd.uid
-
-# Downloadable release builds.
-!release/
-!release/**
