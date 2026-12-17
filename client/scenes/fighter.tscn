@@ -1,0 +1,14 @@
+[gd_scene format=3 uid="uid://5y3kvv8uodss"]
+
+[ext_resource type="Script" path="res://scripts/core/fighter_replica.gd" id="1_38ety"]
+[ext_resource type="Script" uid="uid://7kh2rhlqns1o" path="res://scripts/stickman_visual.gd" id="2_rsphg"]
+[ext_resource type="Script" path="res://scripts/ui/status_indicator.gd" id="4_status"]
+
+[node name="Fighter" type="Node2D"]
+script = ExtResource("1_38ety")
+
+[node name="Visual" type="Node2D" parent="." unique_id=1721763890]
+script = ExtResource("2_rsphg")
+
+[node name="StatusIcon" type="Node2D" parent="." unique_id=333139970]
+script = ExtResource("4_status")

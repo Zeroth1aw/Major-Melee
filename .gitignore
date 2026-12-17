@@ -6,9 +6,35 @@
 !AGENTS.md
 !README.md
 
-# Playable Godot project.
-!major_melee/
-!major_melee/**
+# Standalone Godot projects.
+!/client/
+!/client/.gitignore
+!/client/project.godot
+!/client/icon.svg
+!/client/icon.svg.import
+!/client/export_presets.cfg
+!/client/assets/
+!/client/assets/**
+!/client/audio/
+!/client/audio/**
+!/client/resources/
+!/client/resources/**
+!/client/scenes/
+!/client/scenes/**
+!/client/scripts/
+!/client/scripts/**/
+!/client/scripts/**/*.gd
+!/client/scripts/**/*.gd.uid
+!/server/
+!/server/.gitignore
+!/server/project.godot
+!/server/export_presets.cfg
+!/server/scenes/
+!/server/scenes/**
+!/server/scripts/
+!/server/scripts/**/
+!/server/scripts/**/*.gd
+!/server/scripts/**/*.gd.uid
 
 # Downloadable release builds.
 !release/
